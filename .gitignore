@@ -1,0 +1,19 @@
+# .NET build výstupy
+src/**/bin/
+src/**/obj/
+test/**/bin/
+test/**/obj/
+
+# Zkompilovaná aplikace a běhové výstupy
+bin/app/
+logs/
+vystup/
+test_logs/
+
+# IDE soubory
+.vs/
+*.user
+*.suo
+
+# Osobní studijní vysvětlení kódu (nenahrávat na GitHub k odevzdání)
+vysvetleni/

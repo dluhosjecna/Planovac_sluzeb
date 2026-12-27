@@ -1,0 +1,66 @@
+{
+  "NazevScenare": "VU3 - Kvalifikace a vztahy mezi lékaři",
+  "PocetDnu": 7,
+  "PocatecniDenVTydnu": 0,
+  "PocetVlaken": 4,
+  "Rezim": "LIMIT",
+  "LimitReseni": 10,
+  "TimeoutSekundy": 30,
+  "MaxUlozenychReseni": 100,
+  "Pozadavky": {
+    "PocetLekaruDenni": 2,
+    "PocetLekaruNocni": 2,
+    "PozadovaneKvalifikace": [
+      { "Kvalifikace": "chirurgie", "MinPocet": 1, "Smena": "OBE" }
+    ]
+  },
+  "Pravidla": {
+    "MaxSmenZaDen": 1
+  },
+  "Lekari": [
+    {
+      "Jmeno": "Adam",
+      "Kvalifikace": ["chirurgie"]
+    },
+    {
+      "Jmeno": "Barbora",
+      "Kvalifikace": ["chirurgie"]
+    },
+    {
+      "Jmeno": "Cyril",
+      "Kvalifikace": ["chirurgie"]
+    },
+    {
+      "Jmeno": "David"
+    },
+    {
+      "Jmeno": "Eva",
+      "ZakazaneDnyVTydnu": ["Ut", "Ct"]
+    },
+    {
+      "Jmeno": "Filip",
+      "ZakazaneDnyVTydnu": ["So", "Ne"]
+    },
+    {
+      "Jmeno": "Gabriela",
+      "Kvalifikace": ["chirurgie", "intenzivni_medicina"],
+      "ZakazDveNocniPoSobe": true
+    },
+    {
+      "Jmeno": "Hana",
+      "Kvalifikace": ["anesteziologie"],
+      "PovolenaSmena": "DENNI"
+    }
+  ],
+  "Vztahy": {
+    "ZakazSpolecne": [
+      ["Barbora", "Cyril"]
+    ],
+    "VyzadujeKolegu": [
+      {
+        "Lekar": "David",
+        "JednohoZ": ["Adam", "Gabriela"]
+      }
+    ]
+  }
+}

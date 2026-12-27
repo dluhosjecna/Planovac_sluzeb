@@ -1,0 +1,66 @@
+{
+  "NazevScenare": "O4V - Změny v průběhu 4 týdnů",
+  "PocetDnu": 28,
+  "PocatecniDenVTydnu": 0,
+  "PocetVlaken": 4,
+  "Rezim": "LIMIT",
+  "LimitReseni": 1,
+  "TimeoutSekundy": 30,
+  "MaxUlozenychReseni": 10,
+  "Pozadavky": {
+    "PocetLekaruDenni": 3,
+    "PocetLekaruDenniVikend": 2,
+    "PocetLekaruNocni": 2
+  },
+  "Pravidla": {
+    "MaxSmenZaDen": 1
+  },
+  "Lekari": [
+    {
+      "Jmeno": "Adam",
+      "ZakazaneDny": [8, 9, 10, 11, 12, 13, 14]
+    },
+    {
+      "Jmeno": "Barbora",
+      "ZakazaneDny": [1, 8, 15]
+    },
+    {
+      "Jmeno": "Cyril",
+      "OmezeniSmenyPoDnech": [
+        { "OdDne": 1, "DoDne": 14, "PovolenaSmena": "DENNI" }
+      ]
+    },
+    {
+      "Jmeno": "David",
+      "MaxSmenCelkem": 8,
+      "Uvazek": 0.5
+    },
+    {
+      "Jmeno": "Eva"
+    },
+    {
+      "Jmeno": "Filip"
+    },
+    {
+      "Jmeno": "Gabriela",
+      "MaxDnuZaSebou": 3
+    },
+    {
+      "Jmeno": "Hana",
+      "MinDennichZaTyden": 1
+    },
+    {
+      "Jmeno": "Ivan",
+      "PreferovanaSmena": "NOCNI"
+    },
+    {
+      "Jmeno": "Jana",
+      "PreferovanaSmena": "DENNI"
+    }
+  ],
+  "Vztahy": {
+    "PouzeSpolecneOVikendu": [
+      ["Eva", "Filip"]
+    ]
+  }
+}

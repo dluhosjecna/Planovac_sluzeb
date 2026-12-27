@@ -1,0 +1,41 @@
+{
+  "NazevScenare": "VT2 - Individuální dostupnost lékařů",
+  "PocetDnu": 7,
+  "PocatecniDenVTydnu": 0,
+  "PocetVlaken": 4,
+  "Rezim": "BEZ_OMEZENI",
+  "LimitReseni": 100,
+  "TimeoutSekundy": 30,
+  "MaxUlozenychReseni": 50,
+  "Pozadavky": {
+    "PocetLekaruDenni": 1,
+    "PocetLekaruNocni": 1
+  },
+  "Pravidla": {
+    "MaxSmenZaDen": 1,
+    "ZakazDenniPoNocni": true
+  },
+  "Lekari": [
+    {
+      "Jmeno": "Adam",
+      "ZakazaneDnyVTydnu": ["Po", "St"]
+    },
+    {
+      "Jmeno": "Barbora",
+      "ZakazaneDnyVTydnu": ["So", "Ne"]
+    },
+    {
+      "Jmeno": "Cyril",
+      "PovolenaSmena": "NOCNI"
+    },
+    {
+      "Jmeno": "David",
+      "MinSmenCelkem": 2
+    },
+    {
+      "Jmeno": "Eva",
+      "MaxSmenCelkem": 3
+    }
+  ],
+  "Vztahy": {}
+}

@@ -1,0 +1,80 @@
+{
+  // Šablona konfigurace se všemi dostupnými možnostmi – zkopíruj a uprav podle zadání učitele.
+  "NazevScenare": "Šablona – ukázka všech možností",
+  "PocetDnu": 7,
+  "PocatecniDenVTydnu": 0,
+  "PocetVlaken": 4,
+  "Rezim": "LIMIT",
+  "LimitReseni": 5,
+  "TimeoutSekundy": 30,
+  "MaxUlozenychReseni": 100,
+  "FondHodinZaTyden": 40,
+  "Pozadavky": {
+    "PocetLekaruDenni": 2,
+    "PocetLekaruNocni": 1,
+    "PocetLekaruDenniVikend": 1,
+    "PocetLekaruNocniVikend": 1,
+    "PozadavkyDnu": [
+      { "Den": 3, "PocetLekaruDenni": 2, "PocetLekaruNocni": 1 }
+    ],
+    "PozadovaneKvalifikace": [
+      { "Kvalifikace": "chirurgie", "MinPocet": 1, "Smena": "OBE" }
+    ]
+  },
+  "Pravidla": {
+    "MaxSmenZaDen": 1,
+    "ZakazDenniPoNocni": true,
+    "ZakazDveNocniPoSobe": false,
+    "MaxDnuZaSebou": 4
+  },
+  "Lekari": [
+    {
+      "Jmeno": "Adam",
+      "Kvalifikace": ["chirurgie"],
+      "ZakazaneDnyVTydnu": ["Ne"],
+      "ZakazaneDny": [],
+      "PovolenaSmena": "OBE",
+      "OmezeniSmenyPoDnech": [],
+      "MinSmenCelkem": 1,
+      "MaxSmenCelkem": 5,
+      "MinSmenZaTyden": null,
+      "MaxSmenZaTyden": null,
+      "MinDennichZaTyden": null,
+      "MinNocnichZaTyden": null,
+      "MaxDnuZaSebou": null,
+      "ZakazDveNocniPoSobe": false,
+      "ZakazDenniPoNocni": null,
+      "PreferovanaSmena": "DENNI",
+      "Uvazek": 1.0
+    },
+    {
+      "Jmeno": "Barbora",
+      "Kvalifikace": ["chirurgie"],
+      "PreferovanaSmena": "NOCNI",
+      "Uvazek": 1.0
+    },
+    {
+      "Jmeno": "Cyril",
+      "Kvalifikace": [],
+      "ZakazaneDny": [5],
+      "Uvazek": 0.5
+    },
+    {
+      "Jmeno": "David",
+      "Kvalifikace": ["chirurgie"],
+      "OmezeniSmenyPoDnech": [
+        { "OdDne": 1, "DoDne": 2, "PovolenaSmena": "DENNI" }
+      ],
+      "Uvazek": 1.0
+    }
+  ],
+  "Vztahy": {
+    "ZakazSpolecne": [
+      ["Adam", "Barbora"]
+    ],
+    "PouzeSpolecneOVikendu": [],
+    "VyzadujeKolegu": [
+      { "Lekar": "Cyril", "JednohoZ": ["Adam", "Barbora", "David"] }
+    ]
+  }
+}

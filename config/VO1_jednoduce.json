@@ -1,0 +1,23 @@
+{
+  "NazevScenare": "VO1 - Jednoduché plánování",
+  "PocetDnu": 2,
+  "PocatecniDenVTydnu": 0,
+  "PocetVlaken": 4,
+  "Rezim": "BEZ_OMEZENI",
+  "LimitReseni": 100,
+  "TimeoutSekundy": 30,
+  "MaxUlozenychReseni": 100,
+  "Pozadavky": {
+    "PocetLekaruDenni": 1,
+    "PocetLekaruNocni": 1
+  },
+  "Pravidla": {
+    "MaxSmenZaDen": 1,
+    "ZakazDenniPoNocni": false
+  },
+  "Lekari": [
+    { "Jmeno": "Adam" },
+    { "Jmeno": "Barbora" }
+  ],
+  "Vztahy": {}
+}

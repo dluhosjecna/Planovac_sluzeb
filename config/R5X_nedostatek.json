@@ -1,0 +1,26 @@
+{
+  "NazevScenare": "R5X - Nedostatek personálu",
+  "PocetDnu": 7,
+  "PocatecniDenVTydnu": 0,
+  "PocetVlaken": 4,
+  "Rezim": "LIMIT",
+  "LimitReseni": 1,
+  "TimeoutSekundy": 30,
+  "MaxUlozenychReseni": 10,
+  "Pozadavky": {
+    "PocetLekaruDenni": 2,
+    "PocetLekaruNocni": 2
+  },
+  "Pravidla": {
+    "MaxSmenZaDen": 1
+  },
+  "Lekari": [
+    { "Jmeno": "Adam", "ZakazaneDny": [5] },
+    { "Jmeno": "Barbora", "ZakazaneDny": [5] },
+    { "Jmeno": "Cyril", "ZakazaneDny": [5] },
+    { "Jmeno": "David", "ZakazaneDny": [5] },
+    { "Jmeno": "Eva" },
+    { "Jmeno": "Filip" }
+  ],
+  "Vztahy": {}
+}
