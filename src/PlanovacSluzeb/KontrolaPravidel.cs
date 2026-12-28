@@ -132,13 +132,13 @@ public class KontrolaPravidel
         var varovani = new List<string>();
 
         if (k.Pravidla.MaxSmenZaDen > 1)
-            varovani.Add("MaxSmenZaDen > 1: lékař může pracovat 24 hodin v kuse (denní i noční v jeden den).");
+            varovani.Add("Max směn/den > 1: lékař může pracovat 24 hodin v kuse (denní i noční v jeden den).");
 
         if (!k.Pravidla.ZakazDenniPoNocni && k.PocetDnu > 1)
-            varovani.Add("ZakazDenniPoNocni je vypnutý: lékař může nastoupit na denní službu ihned po noční (24 h bez pauzy).");
+            varovani.Add("Zákaz denní po noční je vypnutý: lékař může nastoupit na denní službu ihned po noční (24 h bez pauzy).");
 
         if (!k.Pravidla.MaxDnuZaSebou.HasValue && k.PocetDnu > 7)
-            varovani.Add("Není nastaven globální limit MaxDnuZaSebou: lékař může teoreticky pracovat mnoho dnů bez dne volna.");
+            varovani.Add("Není nastaven limit Max dnů v řadě: lékař může pracovat mnoho dnů bez dne volna.");
 
         foreach (var l in k.Lekari)
         {

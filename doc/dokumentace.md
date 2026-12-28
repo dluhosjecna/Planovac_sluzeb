@@ -8,7 +8,7 @@
 | **Datum vypracování** | 28. 12. 2026 |
 | **Škola** | *SPŠE Ječná* |
 | **Typ projektu** | Školní projekt do předmětu PV (Programové vybavení) |
-| **Verze** | 1.3 |
+| **Verze** | 1.4 |
 
 ---
 
@@ -37,7 +37,7 @@ flowchart LR
   2. `LIMIT` – nalezení nejvýše $N$ různých přípustných rozpisů.
   3. `TIMEOUT` – vyhledávání nejdéle po dobu $X$ sekund.
 - Aplikace po spuštění nezačíná výpočet automaticky; otevře grafické okno a čeká na pokyn uživatele.
-- Interaktivní okenní ovládání tlačítky (Windows Forms) po celou dobu běhu: **Načíst JSON**, **Upravit JSON**, **Start**, **Pauza**, **Resume**, **Restart**, **Stop**, **Export výkazu (CSV)**, **Složka výstupů**, **Otevřít log**, **Ukončit** + živé záložky *Rozpisy služeb*, *Stav vláken* a *Výkaz hodin pro účtárnu*.
+- Interaktivní okenní ovládání tlačítky (Windows Forms) po celou dobu běhu: **Načíst JSON**, **Upravit JSON**, **Uložit JSON**, přepínače globálních pravidel přímo v okně, **Start**, **Pauza**, **Resume**, **Restart**, **Stop**, **Export výkazu (CSV)**, **Složka výstupů**, **Otevřít log**, **Ukončit** + 4 záložky (*Rozpisy služeb*, *Lékaři a zadání*, *Stav vláken*, *Výkaz hodin pro účtárnu*).
 - **Vlastní rozšíření (něco navíc) – Měsíční výkaz hodin pro účtárnu**: pro libovolný nalezený rozpis spočítá tabulku pro mzdovou účetní (celkem hodin, denní hodiny, noční hodiny, víkendové hodiny, fond pracovní doby podle úvazku a přesčasy) a uloží ji jako `.csv` pro přímé otevření v Excelu.
 - Průběžné logování činnosti vláken na disk s okamžitým zápisem (`AutoFlush`) pro zpětnou analýzu i po náhlém pádu či restartu OS.
 - Podpora souběžného spuštění více instancí programu (unikátní názvy logů a výstupů s ID procesu `PID`).
@@ -283,4 +283,5 @@ Všechny funkční i nefunkční požadavky ze zadání jsou splněny a ověřen
 - **v1.1 (27. 12. 2026)**: Přidáno vlastní rozšíření – měsíční výkaz hodin pro účtárnu (`VykazHodin.cs`, příkaz `vykaz`, podpora úvazku a fondu pracovní doby, export do CSV pro Excel) a automatický test Test 8.
 - **v1.2 (27. 12. 2026)**: Doplněna podpora výjimek počtu lékařů pro konkrétní dny (`PozadavkyDnu`), detekce rozporných pravidel (`Min > Max`), etická/BOZP upozornění, vláknově bezpečné čtení výsledků za běhu (`ZiskejUlozenaReseni`), chytrý `restart`, ošetření `Ctrl+C`, `sablona.json`, soubor `LICENSE`, `RollForward=Major` a Test 9.
 - **v1.3 (28. 12. 2026)**: Převod uživatelského rozhraní z konzole na plnohodnotnou grafickou okenní aplikaci (Windows Forms – `HlavniOkno.cs`) s tlačítky pro běžného uživatele, živou tabulkou vláken a tabulkou mzdového výkazu hodin.
+- **v1.4 (28. 12. 2026)**: Vylepšení použitelnosti pro běžného uživatele – tabulkový rozpis služeb se zvýrazněním víkendů, záložka *Lékaři a zadání*, řádek přepínačů globálních pravidel v okně + tlačítko *Uložit JSON*, automatické přenačtení upraveného JSONu při *Start*, lidská čeština v upozorněních se zalomením textu a přímé otevření vyexportovaného CSV.
 - **Známá omezení**: Při zadání velmi velkého období v režimu `BEZ_OMEZENI` může existovat astronomický počet rozpisů (miliardy), proto je pro velké úlohy vhodné použít režim `LIMIT` nebo `TIMEOUT`.
