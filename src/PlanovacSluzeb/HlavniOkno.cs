@@ -34,6 +34,15 @@ public class HlavniOkno : Form
     private readonly NumericUpDown _numLimit = new() { Minimum = 1, Maximum = 1000000, Value = 10, Width = 80 };
     private readonly NumericUpDown _numTimeout = new() { Minimum = 1, Maximum = 86400, Value = 30, Width = 65 };
 
+    // --- Globální pravidla (přepínače přímo v okně pro běžného uživatele) ---
+    private readonly CheckBox _chkZakazDenniPoNocni = new() { Text = "Zákaz denní po noční", AutoSize = true, Padding = new Padding(0, 4, 8, 0) };
+    private readonly CheckBox _chkZakazDveNocni = new() { Text = "Zákaz 2 nočních po sobě", AutoSize = true, Padding = new Padding(0, 4, 8, 0) };
+    private readonly NumericUpDown _numMaxSmenZaDen = new() { Minimum = 1, Maximum = 2, Value = 1, Width = 45 };
+    private readonly CheckBox _chkMaxDnuZaSebou = new() { Text = "Max dnů v řadě:", AutoSize = true, Padding = new Padding(8, 4, 0, 0) };
+    private readonly NumericUpDown _numMaxDnuZaSebou = new() { Minimum = 1, Maximum = 31, Value = 5, Width = 48 };
+    private readonly NumericUpDown _numFondHodin = new() { Minimum = 1, Maximum = 168, Value = 40, Width = 52 };
+    private bool _nacitamKonfiguraci;
+
     // --- Ovládací tlačítka výpočtu ---
     private readonly Button _btnStart = new() { Text = "▶ Start", Width = 95, Height = 34, BackColor = Color.FromArgb(220, 245, 220) };
     private readonly Button _btnPauza = new() { Text = "⏸ Pauza", Width = 95, Height = 34 };
@@ -113,7 +122,25 @@ public class HlavniOkno : Form
         panelKonfig.Controls.Add(VytvorPopisek("  Timeout (s):"));
         panelKonfig.Controls.Add(_numTimeout);
 
-        // 2) Panel tlačítek ovládání výpočtu
+        // 2) Panel globálních pravidel (zaškrtávátka a limity, které může uživatel měnit jedním kliknutím)
+        var panelPravidla = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Padding = new Padding(8, 2, 8, 4),
+            WrapContents = true
+        };
+        panelPravidla.Controls.Add(VytvorPopisek("Pravidla:"));
+        panelPravidla.Controls.Add(_chkZakazDenniPoNocni);
+        panelPravidla.Controls.Add(_chkZakazDveNocni);
+        panelPravidla.Controls.Add(VytvorPopisek("Max směn/den:"));
+        panelPravidla.Controls.Add(_numMaxSmenZaDen);
+        panelPravidla.Controls.Add(_chkMaxDnuZaSebou);
+        panelPravidla.Controls.Add(_numMaxDnuZaSebou);
+        panelPravidla.Controls.Add(VytvorPopisek("  Fond (h/týden):"));
+        panelPravidla.Controls.Add(_numFondHodin);
+
+        // 3) Panel tlačítek ovládání výpočtu
         var panelAkce = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
@@ -188,6 +215,7 @@ public class HlavniOkno : Form
         Controls.Add(_zalozky);
         Controls.Add(panelStav);
         Controls.Add(panelAkce);
+        Controls.Add(panelPravidla);
         Controls.Add(panelKonfig);
     }
 
@@ -203,6 +231,14 @@ public class HlavniOkno : Form
         _btnNacist.Click += (_, _) => VyberSouborDialogem();
         _btnUpravitJson.Click += (_, _) => OtevriAktualniJson();
         _cmbRezim.SelectedIndexChanged += (_, _) => AktualizujOvladaciPrvky();
+
+        // Při změně libovolného pravidla v okně hned přepočítáme etická/BOZP upozornění
+        _chkZakazDenniPoNocni.CheckedChanged += (_, _) => ZmenaPravidlaVOkne();
+        _chkZakazDveNocni.CheckedChanged += (_, _) => ZmenaPravidlaVOkne();
+        _numMaxSmenZaDen.ValueChanged += (_, _) => ZmenaPravidlaVOkne();
+        _chkMaxDnuZaSebou.CheckedChanged += (_, _) => ZmenaPravidlaVOkne();
+        _numMaxDnuZaSebou.ValueChanged += (_, _) => ZmenaPravidlaVOkne();
+        _numFondHodin.ValueChanged += (_, _) => ZmenaPravidlaVOkne();
 
         _btnStart.Click += (_, _) => SpustVypocet();
         _btnPauza.Click += (_, _) => { _resic.Pauza(); ObnovObrazovku(); };
@@ -277,17 +313,24 @@ public class HlavniOkno : Form
             _posledniZmenaSouboru = File.GetLastWriteTimeUtc(_cestaKSouboru);
             _naposledyZobrazenoReseni = -1;
 
-            // Promítneme hodnoty z JSONu do prvků v okně
+            // Promítneme hodnoty z JSONu do prvků v okně (příznak _nacitamKonfiguraci zabrání zbytečným mezikrokům)
+            _nacitamKonfiguraci = true;
             _numVlakna.Value = Math.Clamp(nova.PocetVlaken, (int)_numVlakna.Minimum, (int)_numVlakna.Maximum);
             _cmbRezim.SelectedItem = nova.Rezim;
             _numLimit.Value = Math.Clamp(nova.LimitReseni, (int)_numLimit.Minimum, (int)_numLimit.Maximum);
             _numTimeout.Value = Math.Clamp(nova.TimeoutSekundy, (int)_numTimeout.Minimum, (int)_numTimeout.Maximum);
 
+            _chkZakazDenniPoNocni.Checked = nova.Pravidla.ZakazDenniPoNocni;
+            _chkZakazDveNocni.Checked = nova.Pravidla.ZakazDveNocniPoSobe;
+            _numMaxSmenZaDen.Value = Math.Clamp(nova.Pravidla.MaxSmenZaDen, (int)_numMaxSmenZaDen.Minimum, (int)_numMaxSmenZaDen.Maximum);
+            _chkMaxDnuZaSebou.Checked = nova.Pravidla.MaxDnuZaSebou.HasValue;
+            if (nova.Pravidla.MaxDnuZaSebou.HasValue)
+                _numMaxDnuZaSebou.Value = Math.Clamp(nova.Pravidla.MaxDnuZaSebou.Value, (int)_numMaxDnuZaSebou.Minimum, (int)_numMaxDnuZaSebou.Maximum);
+            _numFondHodin.Value = Math.Clamp(nova.FondHodinZaTyden, (int)_numFondHodin.Minimum, (int)_numFondHodin.Maximum);
+            _nacitamKonfiguraci = false;
+
             // Zobrazíme případná etická / BOZP upozornění
-            var varovani = KontrolaPravidel.OverEtickaVarovani(nova);
-            _lblVarovani.Text = varovani.Count > 0
-                ? "Upozornění (etika/BOZP): " + string.Join(" | ", varovani)
-                : "";
+            AktualizujEtickaVarovani();
 
             _lblRozpisInfo.ForeColor = Color.Black;
             _lblRozpisInfo.Text = $"Načteno: {nova.PocetDnu} dnů, {nova.Lekari.Count} lékařů – klikni na '▶ Start'.";
@@ -312,6 +355,33 @@ public class HlavniOkno : Form
             _konfig.Rezim = rezim;
         _konfig.LimitReseni = (int)_numLimit.Value;
         _konfig.TimeoutSekundy = (int)_numTimeout.Value;
+
+        _konfig.Pravidla.ZakazDenniPoNocni = _chkZakazDenniPoNocni.Checked;
+        _konfig.Pravidla.ZakazDveNocniPoSobe = _chkZakazDveNocni.Checked;
+        _konfig.Pravidla.MaxSmenZaDen = (int)_numMaxSmenZaDen.Value;
+        _konfig.Pravidla.MaxDnuZaSebou = _chkMaxDnuZaSebou.Checked ? (int)_numMaxDnuZaSebou.Value : null;
+        _konfig.FondHodinZaTyden = (int)_numFondHodin.Value;
+    }
+
+    private void ZmenaPravidlaVOkne()
+    {
+        if (_nacitamKonfiguraci || _konfig == null) return;
+        PromitniNastaveniDoKonfigurace();
+        AktualizujEtickaVarovani();
+        AktualizujOvladaciPrvky();
+    }
+
+    private void AktualizujEtickaVarovani()
+    {
+        if (_konfig == null)
+        {
+            _lblVarovani.Text = "";
+            return;
+        }
+        var varovani = KontrolaPravidel.OverEtickaVarovani(_konfig);
+        _lblVarovani.Text = varovani.Count > 0
+            ? "Upozornění (etika/BOZP): " + string.Join(" | ", varovani)
+            : "";
     }
 
     private void SpustVypocet()
@@ -491,6 +561,13 @@ public class HlavniOkno : Form
         _numLimit.Enabled = !bezi && rezim == RezimVyhledavani.LIMIT;
         _numTimeout.Enabled = !bezi && rezim == RezimVyhledavani.TIMEOUT;
         _btnUpravitJson.Enabled = !string.IsNullOrEmpty(_cestaKSouboru);
+
+        _chkZakazDenniPoNocni.Enabled = maKonfig && !bezi;
+        _chkZakazDveNocni.Enabled = maKonfig && !bezi;
+        _numMaxSmenZaDen.Enabled = maKonfig && !bezi;
+        _chkMaxDnuZaSebou.Enabled = maKonfig && !bezi;
+        _numMaxDnuZaSebou.Enabled = maKonfig && !bezi && _chkMaxDnuZaSebou.Checked;
+        _numFondHodin.Enabled = maKonfig && !bezi;
 
         // Stav tlačítek podle aktuální fáze výpočtu
         _btnStart.Enabled = maKonfig && !bezi;
