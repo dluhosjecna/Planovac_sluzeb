@@ -520,13 +520,18 @@ public class HlavniOkno : Form
 
     private static string? NajdiSlozkuConfig()
     {
-        string[] mozneSlozky =
+        // Zkusí aktuální složku a pak postupně nadřazené složky od umístění .exe souboru
+        string vAktualni = Path.Combine(Directory.GetCurrentDirectory(), "config");
+        if (Directory.Exists(vAktualni)) return vAktualni;
+
+        var slozka = new DirectoryInfo(AppContext.BaseDirectory);
+        for (int i = 0; i < 6 && slozka != null; i++)
         {
-            Path.Combine(Directory.GetCurrentDirectory(), "config"),
-            Path.Combine(AppContext.BaseDirectory, "config"),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "config"))
-        };
-        return mozneSlozky.FirstOrDefault(Directory.Exists);
+            string kandidat = Path.Combine(slozka.FullName, "config");
+            if (Directory.Exists(kandidat)) return kandidat;
+            slozka = slozka.Parent;
+        }
+        return null;
     }
 
     private static Label VytvorPopisek(string text) => new()
