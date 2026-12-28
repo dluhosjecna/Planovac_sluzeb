@@ -45,6 +45,7 @@ public class ParalelniResic
     public List<NalezenyRozpis> UlozenaReseni { get; } = new();
     public List<string> ProblemySplnitelnosti { get; private set; } = new();
     public string? PosledniSouborVysledku { get; private set; }
+    public string? PosledniChyba { get; private set; }
 
     public long CelkemNalezeno => Interlocked.Read(ref _celkemNalezeno);
     public int ZbyvaUkoluVeFronte => _frontaUkolu.Count;
@@ -61,19 +62,19 @@ public class ParalelniResic
     /// </summary>
     public bool Spust(Konfigurace konfig)
     {
+        PosledniChyba = null;
         if (Bezi)
         {
-            Console.WriteLine("Výpočet už běží! Použij příkaz 'stav', 'pauza' nebo 'restart'.");
+            PosledniChyba = "Výpočet už běží! Použij tlačítko Pauza, Stop nebo Restart.";
             return false;
         }
 
         var chyby = KontrolaPravidel.OverKonfiguraci(konfig);
         if (chyby.Count > 0)
         {
-            Console.WriteLine("Chyba v konfiguraci:");
+            PosledniChyba = "Chyba v konfiguraci:\n- " + string.Join("\n- ", chyby);
             foreach (var ch in chyby)
             {
-                Console.WriteLine($"  - {ch}");
                 _logger.Zapis("CHYBA", $"Chyba konfigurace: {ch}");
             }
             return false;

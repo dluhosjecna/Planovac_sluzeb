@@ -5,10 +5,10 @@
 | **Název projektu** | Plánovač služeb lékařů v nemocnici (`PlanovacSluzeb`) |
 | **Autor** | *Michael Dluhoš* |
 | **Kontakt** | *dluhos@spsejecna.cz* |
-| **Datum vypracování** | 27. 12. 2026 |
+| **Datum vypracování** | 28. 12. 2026 |
 | **Škola** | *SPŠE Ječná* |
 | **Typ projektu** | Školní projekt do předmětu PV (Programové vybavení) |
-| **Verze** | 1.2 |
+| **Verze** | 1.3 |
 
 ---
 
@@ -36,8 +36,8 @@ flowchart LR
   1. `BEZ_OMEZENI` – nalezení všech přípustných rozpisů.
   2. `LIMIT` – nalezení nejvýše $N$ různých přípustných rozpisů.
   3. `TIMEOUT` – vyhledávání nejdéle po dobu $X$ sekund.
-- Aplikace po spuštění nezačíná výpočet automaticky; čeká na pokyn uživatele.
-- Interaktivní ovládání po celou dobu běhu: `start`, `stav`, `pauza`, `resume`, `restart`, `stop`, `vysledky`, `vykaz`, `nacist`, `nastaveni`, `konec`.
+- Aplikace po spuštění nezačíná výpočet automaticky; otevře grafické okno a čeká na pokyn uživatele.
+- Interaktivní okenní ovládání tlačítky (Windows Forms) po celou dobu běhu: **Načíst JSON**, **Upravit JSON**, **Start**, **Pauza**, **Resume**, **Restart**, **Stop**, **Export výkazu (CSV)**, **Složka výstupů**, **Otevřít log**, **Ukončit** + živé záložky *Rozpisy služeb*, *Stav vláken* a *Výkaz hodin pro účtárnu*.
 - **Vlastní rozšíření (něco navíc) – Měsíční výkaz hodin pro účtárnu**: pro libovolný nalezený rozpis spočítá tabulku pro mzdovou účetní (celkem hodin, denní hodiny, noční hodiny, víkendové hodiny, fond pracovní doby podle úvazku a přesčasy) a uloží ji jako `.csv` pro přímé otevření v Excelu.
 - Průběžné logování činnosti vláken na disk s okamžitým zápisem (`AutoFlush`) pro zpětnou analýzu i po náhlém pádu či restartu OS.
 - Podpora souběžného spuštění více instancí programu (unikátní názvy logů a výstupů s ID procesu `PID`).
@@ -55,8 +55,12 @@ Aplikace je navržena jednoduše a modulárně tak, aby byla přehledná a snadn
 classDiagram
     class Program {
         +Main(args)
-        -VypisStav()
-        -UpravNastaveni()
+    }
+    class HlavniOkno {
+        -Timer _casovac
+        +SpustVypocet()
+        +ObnovObrazovku()
+        +ExportujVykazCsv()
     }
     class ParalelniResic {
         -ConcurrentQueue~Ukol~ _frontaUkolu
@@ -99,11 +103,14 @@ classDiagram
         +Vztahy
     }
 
+    Program --> HlavniOkno
     Program --> ParalelniResic
-    Program --> Konfigurace
     Program --> Logger
-    Program --> Vystup
-    Program --> VykazHodin
+    HlavniOkno --> ParalelniResic
+    HlavniOkno --> Konfigurace
+    HlavniOkno --> Logger
+    HlavniOkno --> Vystup
+    HlavniOkno --> VykazHodin
     ParalelniResic --> KontrolaPravidel
     ParalelniResic --> Logger
     ParalelniResic --> Vystup
@@ -179,8 +186,8 @@ sequenceDiagram
 
 ## 4. Rozhraní, závislosti a licence
 
-- **Jazyk a runtime**: C# / .NET 8 (`net8.0`), spustitelné na Windows s nainstalovaným .NET 8 (nebo novějším kompatibilním běhovým prostředím).
-- **Knihovny třetích stran**: **Žádné** (0 externích NuGet balíčků). Používají se výhradně vestavěné jmenné prostory .NET (`System`, `System.Text.Json`, `System.Threading`, `System.Collections.Concurrent`, `System.Diagnostics`).
+- **Jazyk a runtime**: C# / .NET 8 Windows Forms (`net8.0-windows` se zapnutým `RollForward=Major`), spustitelné na Windows s nainstalovaným .NET 8 (nebo novějším kompatibilním běhovým prostředím).
+- **Knihovny třetích stran**: **Žádné** (0 externích NuGet balíčků). Používají se výhradně vestavěné jmenné prostory .NET a Windows Forms (`System`, `System.Windows.Forms`, `System.Text.Json`, `System.Threading`, `System.Collections.Concurrent`, `System.Diagnostics`).
 - **Databáze / síťová komunikace**: Aplikace nevyužívá databázi ani síťovou komunikaci.
 - **Právní a licenční informace**: Projekt je vytvořen jako školní projekt pro výukové účely. Kód je autorské dílo studenta a je uvolněn pod licencí MIT (viz soubor [`LICENSE`](../LICENSE)).
 
@@ -275,4 +282,5 @@ Všechny funkční i nefunkční požadavky ze zadání jsou splněny a ověřen
 - **v1.0 (26. 12. 2026)**: První kompletní verze – paralelní řešič, všechny 3 režimy, interaktivní konzole, 5 ukázkových scénářů, testy, logování a dokumentace.
 - **v1.1 (27. 12. 2026)**: Přidáno vlastní rozšíření – měsíční výkaz hodin pro účtárnu (`VykazHodin.cs`, příkaz `vykaz`, podpora úvazku a fondu pracovní doby, export do CSV pro Excel) a automatický test Test 8.
 - **v1.2 (27. 12. 2026)**: Doplněna podpora výjimek počtu lékařů pro konkrétní dny (`PozadavkyDnu`), detekce rozporných pravidel (`Min > Max`), etická/BOZP upozornění, vláknově bezpečné čtení výsledků za běhu (`ZiskejUlozenaReseni`), chytrý `restart`, ošetření `Ctrl+C`, `sablona.json`, soubor `LICENSE`, `RollForward=Major` a Test 9.
+- **v1.3 (28. 12. 2026)**: Převod uživatelského rozhraní z konzole na plnohodnotnou grafickou okenní aplikaci (Windows Forms – `HlavniOkno.cs`) s tlačítky pro běžného uživatele, živou tabulkou vláken a tabulkou mzdového výkazu hodin.
 - **Známá omezení**: Při zadání velmi velkého období v režimu `BEZ_OMEZENI` může existovat astronomický počet rozpisů (miliardy), proto je pro velké úlohy vhodné použít režim `LIMIT` nebo `TIMEOUT`.

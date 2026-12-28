@@ -1,0 +1,559 @@
+// Autor: Michael Dluhoš
+// Popis: Hlavní grafické okno aplikace (Windows Forms) – jednoduché ovládání tlačítky
+//        pro běžného uživatele. Živě zobrazuje průběh vláken, rozpisy služeb i mzdový výkaz hodin.
+
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+
+namespace PlanovacSluzeb;
+
+public class HlavniOkno : Form
+{
+    private readonly Logger _logger;
+    private readonly ParalelniResic _resic;
+
+    private Konfigurace? _konfig;
+    private string? _cestaKSouboru;
+    private DateTime _posledniZmenaSouboru = DateTime.MinValue;
+    private int _naposledyZobrazenoReseni = -1;
+
+    private static readonly JsonSerializerOptions JsonVolby = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
+
+    // --- Ovládací prvky horního panelu (výběr konfigurace a parametrů) ---
+    private readonly ComboBox _cmbScenare = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230 };
+    private readonly Button _btnNacist = new() { Text = "Načíst JSON...", Width = 110, Height = 28 };
+    private readonly Button _btnUpravitJson = new() { Text = "Upravit JSON", Width = 100, Height = 28 };
+    private readonly NumericUpDown _numVlakna = new() { Minimum = 1, Maximum = 64, Value = Math.Max(1, Environment.ProcessorCount), Width = 55 };
+    private readonly ComboBox _cmbRezim = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 125 };
+    private readonly NumericUpDown _numLimit = new() { Minimum = 1, Maximum = 1000000, Value = 10, Width = 80 };
+    private readonly NumericUpDown _numTimeout = new() { Minimum = 1, Maximum = 86400, Value = 30, Width = 65 };
+
+    // --- Ovládací tlačítka výpočtu ---
+    private readonly Button _btnStart = new() { Text = "▶ Start", Width = 95, Height = 34, BackColor = Color.FromArgb(220, 245, 220) };
+    private readonly Button _btnPauza = new() { Text = "⏸ Pauza", Width = 95, Height = 34 };
+    private readonly Button _btnResume = new() { Text = "▶ Resume", Width = 95, Height = 34 };
+    private readonly Button _btnRestart = new() { Text = "↻ Restart", Width = 95, Height = 34 };
+    private readonly Button _btnStop = new() { Text = "⏹ Stop", Width = 90, Height = 34 };
+    private readonly Button _btnVykazCsv = new() { Text = "Export výkazu (CSV)", Width = 150, Height = 34, BackColor = Color.FromArgb(220, 235, 255) };
+    private readonly Button _btnOtevritVystup = new() { Text = "Složka výstupů", Width = 115, Height = 34 };
+    private readonly Button _btnOtevritLog = new() { Text = "Otevřít log", Width = 95, Height = 34 };
+    private readonly Button _btnKonec = new() { Text = "✖ Ukončit", Width = 95, Height = 34, BackColor = Color.FromArgb(255, 225, 225) };
+
+    // --- Informační řádek o stavu ---
+    private readonly Label _lblStav = new() { AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+    private readonly Label _lblInfo = new() { AutoSize = true };
+    private readonly Label _lblVarovani = new() { AutoSize = true, ForeColor = Color.DarkRed };
+
+    // --- Záložky uprostřed okna ---
+    private readonly TabControl _zalozky = new() { Dock = DockStyle.Fill };
+    private readonly NumericUpDown _numCisloRozpisu = new() { Minimum = 1, Maximum = 1, Value = 1, Width = 70 };
+    private readonly Label _lblPocetUlozenych = new() { AutoSize = true, Text = "z 0 uložených" };
+    private readonly TextBox _txtRozpis = new()
+    {
+        Dock = DockStyle.Fill,
+        Multiline = true,
+        ReadOnly = true,
+        ScrollBars = ScrollBars.Both,
+        WordWrap = false,
+        Font = new Font("Consolas", 10f),
+        BackColor = Color.White
+    };
+    private readonly DataGridView _tabulkaVlaken = VytvorTabulku();
+    private readonly DataGridView _tabulkaVykazu = VytvorTabulku();
+
+    // Časovač běží přímo na UI vlákně každých 250 ms -> živě obnovuje obrazovku bez nutnosti řešit Invoke()!
+    private readonly System.Windows.Forms.Timer _casovac = new() { Interval = 250 };
+
+    public HlavniOkno(Logger logger, ParalelniResic resic, string? pocatecniSoubor)
+    {
+        _logger = logger;
+        _resic = resic;
+
+        Text = "Plánovač služeb lékařů v nemocnici (Paralelní řešič C#)";
+        Size = new Size(1050, 720);
+        MinimumSize = new Size(920, 580);
+        StartPosition = FormStartPosition.CenterScreen;
+        Font = new Font("Segoe UI", 9f);
+
+        SestavRozvrzeni();
+        PripojUdalosti();
+        NaplnSeznamScenaru();
+
+        if (!string.IsNullOrEmpty(pocatecniSoubor))
+            NactiSoubor(pocatecniSoubor);
+        else if (_cmbScenare.Items.Count > 0)
+            _cmbScenare.SelectedIndex = 0; // Načte první scénář pro náhled, ale výpočet NESPUSTÍ!
+
+        AktualizujOvladaciPrvky();
+        _casovac.Start();
+    }
+
+    private void SestavRozvrzeni()
+    {
+        // 1) Horní panel: konfigurace a parametry
+        var panelKonfig = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Padding = new Padding(8, 8, 8, 4),
+            WrapContents = true
+        };
+
+        _cmbRezim.Items.AddRange(new object[] { RezimVyhledavani.BEZ_OMEZENI, RezimVyhledavani.LIMIT, RezimVyhledavani.TIMEOUT });
+        _cmbRezim.SelectedItem = RezimVyhledavani.LIMIT;
+
+        panelKonfig.Controls.Add(VytvorPopisek("Scénář:"));
+        panelKonfig.Controls.Add(_cmbScenare);
+        panelKonfig.Controls.Add(_btnNacist);
+        panelKonfig.Controls.Add(_btnUpravitJson);
+        panelKonfig.Controls.Add(VytvorPopisek("  Vlákna:"));
+        panelKonfig.Controls.Add(_numVlakna);
+        panelKonfig.Controls.Add(VytvorPopisek("  Režim:"));
+        panelKonfig.Controls.Add(_cmbRezim);
+        panelKonfig.Controls.Add(VytvorPopisek("  Limit N:"));
+        panelKonfig.Controls.Add(_numLimit);
+        panelKonfig.Controls.Add(VytvorPopisek("  Timeout (s):"));
+        panelKonfig.Controls.Add(_numTimeout);
+
+        // 2) Panel tlačítek ovládání výpočtu
+        var panelAkce = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Padding = new Padding(8, 2, 8, 6),
+            WrapContents = true
+        };
+        panelAkce.Controls.AddRange(new Control[]
+        {
+            _btnStart, _btnPauza, _btnResume, _btnRestart, _btnStop,
+            _btnVykazCsv, _btnOtevritVystup, _btnOtevritLog, _btnKonec
+        });
+
+        // 3) Informační panel se stavem a případným etickým varováním
+        var panelStav = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            FlowDirection = FlowDirection.TopDown,
+            AutoSize = true,
+            Padding = new Padding(10, 4, 10, 6),
+            BackColor = Color.FromArgb(245, 247, 250)
+        };
+        panelStav.Controls.Add(_lblStav);
+        panelStav.Controls.Add(_lblInfo);
+        panelStav.Controls.Add(_lblVarovani);
+
+        // 4) Záložka 1: Rozpisy služeb
+        var tabRozpisy = new TabPage("Rozpisy služeb");
+        var listaRozpisu = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(6, 4, 6, 4) };
+        listaRozpisu.Controls.Add(VytvorPopisek("Zobrazit rozpis č.:"));
+        listaRozpisu.Controls.Add(_numCisloRozpisu);
+        listaRozpisu.Controls.Add(_lblPocetUlozenych);
+        tabRozpisy.Controls.Add(_txtRozpis);
+        tabRozpisy.Controls.Add(listaRozpisu);
+
+        // 5) Záložka 2: Stav jednotlivých vláken
+        var tabVlakna = new TabPage("Stav vláken");
+        _tabulkaVlaken.Columns.Add("Vlakno", "Vlákno");
+        _tabulkaVlaken.Columns.Add("Stav", "Stav");
+        _tabulkaVlaken.Columns.Add("Ukoly", "Zpracované úkoly");
+        _tabulkaVlaken.Columns.Add("Stavy", "Prohledané stavy");
+        _tabulkaVlaken.Columns.Add("Nalezeno", "Nalezené rozpisy");
+        tabVlakna.Controls.Add(_tabulkaVlaken);
+
+        // 6) Záložka 3: Mzdový výkaz hodin pro účtárnu (vlastní rozšíření #47)
+        var tabVykaz = new TabPage("Výkaz hodin pro účtárnu");
+        _tabulkaVykazu.Columns.Add("Lekar", "Lékař");
+        _tabulkaVykazu.Columns.Add("Uvazek", "Úvazek");
+        _tabulkaVykazu.Columns.Add("Smen", "Směn");
+        _tabulkaVykazu.Columns.Add("Celkem", "Celkem h");
+        _tabulkaVykazu.Columns.Add("Denni", "Denní h");
+        _tabulkaVykazu.Columns.Add("Nocni", "Noční h");
+        _tabulkaVykazu.Columns.Add("Vikend", "Víkend h");
+        _tabulkaVykazu.Columns.Add("Fond", "Fond h");
+        _tabulkaVykazu.Columns.Add("Prescas", "Přesčas h");
+        tabVykaz.Controls.Add(_tabulkaVykazu);
+
+        _zalozky.TabPages.Add(tabRozpisy);
+        _zalozky.TabPages.Add(tabVlakna);
+        _zalozky.TabPages.Add(tabVykaz);
+
+        // Pořadí přidání je u Dock = Top důležité (přidáváme odspodu nahoru)
+        Controls.Add(_zalozky);
+        Controls.Add(panelStav);
+        Controls.Add(panelAkce);
+        Controls.Add(panelKonfig);
+    }
+
+    private void PripojUdalosti()
+    {
+        _cmbScenare.SelectedIndexChanged += (_, _) =>
+        {
+            if (_resic.Bezi) return;
+            if (_cmbScenare.SelectedItem is PolozkaSouboru p)
+                NactiSoubor(p.Cesta);
+        };
+
+        _btnNacist.Click += (_, _) => VyberSouborDialogem();
+        _btnUpravitJson.Click += (_, _) => OtevriAktualniJson();
+        _cmbRezim.SelectedIndexChanged += (_, _) => AktualizujOvladaciPrvky();
+
+        _btnStart.Click += (_, _) => SpustVypocet();
+        _btnPauza.Click += (_, _) => { _resic.Pauza(); ObnovObrazovku(); };
+        _btnResume.Click += (_, _) => { _resic.Resume(); ObnovObrazovku(); };
+        _btnRestart.Click += (_, _) => RestartujVypocet();
+        _btnStop.Click += (_, _) => { _resic.Zastav(); ObnovObrazovku(); };
+        _btnVykazCsv.Click += (_, _) => ExportujVykazCsv();
+        _btnOtevritVystup.Click += (_, _) => OtevriSlozkuVystupu();
+        _btnOtevritLog.Click += (_, _) => OtevriSouborVExternimProgramu(_logger.CestaKSouboru);
+        _btnKonec.Click += (_, _) => Close();
+
+        _numCisloRozpisu.ValueChanged += (_, _) => ZobrazVybranyRozpisAVykaz();
+        _casovac.Tick += (_, _) => ObnovObrazovku();
+
+        // Při zavření okna (tlačítkem Konec i křížkem X) čistě zastavíme všechna vlákna
+        FormClosing += (_, _) =>
+        {
+            _casovac.Stop();
+            _resic.Zastav();
+            _logger.Zapis("SYSTEM", "Aplikace řádně ukončena uživatelem (zavření okna).");
+        };
+    }
+
+    private void NaplnSeznamScenaru()
+    {
+        _cmbScenare.Items.Clear();
+        string? slozka = NajdiSlozkuConfig();
+        if (slozka == null) return;
+
+        foreach (string soubor in Directory.GetFiles(slozka, "*.json").OrderBy(f => f))
+        {
+            _cmbScenare.Items.Add(new PolozkaSouboru(Path.GetFileName(soubor), soubor));
+        }
+    }
+
+    private void VyberSouborDialogem()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = "Vyber konfigurační soubor nemocnice (JSON)",
+            Filter = "JSON konfigurace (*.json)|*.json|Všechny soubory (*.*)|*.*",
+            InitialDirectory = NajdiSlozkuConfig() ?? Directory.GetCurrentDirectory()
+        };
+
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+            NactiSoubor(dialog.FileName);
+    }
+
+    private void NactiSoubor(string cesta)
+    {
+        try
+        {
+            string json = File.ReadAllText(cesta, Encoding.UTF8);
+            var nova = JsonSerializer.Deserialize<Konfigurace>(json, JsonVolby);
+            if (nova == null)
+            {
+                MessageBox.Show(this, "Soubor JSON je prázdný.", "Chyba načítání", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            var chyby = KontrolaPravidel.OverKonfiguraci(nova);
+            if (chyby.Count > 0)
+            {
+                string zprava = "Konfigurace obsahuje chyby:\n- " + string.Join("\n- ", chyby);
+                _logger.Zapis("CHYBA", $"Chybná konfigurace v {cesta}: {string.Join("; ", chyby)}");
+                MessageBox.Show(this, zprava, "Chyba konfigurace", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            _konfig = nova;
+            _cestaKSouboru = Path.GetFullPath(cesta);
+            _posledniZmenaSouboru = File.GetLastWriteTimeUtc(_cestaKSouboru);
+            _naposledyZobrazenoReseni = -1;
+
+            // Promítneme hodnoty z JSONu do prvků v okně
+            _numVlakna.Value = Math.Clamp(nova.PocetVlaken, (int)_numVlakna.Minimum, (int)_numVlakna.Maximum);
+            _cmbRezim.SelectedItem = nova.Rezim;
+            _numLimit.Value = Math.Clamp(nova.LimitReseni, (int)_numLimit.Minimum, (int)_numLimit.Maximum);
+            _numTimeout.Value = Math.Clamp(nova.TimeoutSekundy, (int)_numTimeout.Minimum, (int)_numTimeout.Maximum);
+
+            // Zobrazíme případná etická / BOZP upozornění
+            var varovani = KontrolaPravidel.OverEtickaVarovani(nova);
+            _lblVarovani.Text = varovani.Count > 0
+                ? "Upozornění (etika/BOZP): " + string.Join(" | ", varovani)
+                : "";
+
+            _txtRozpis.Text = $"Načten scénář: {nova.NazevScenare}\r\n" +
+                              $"Soubor: {_cestaKSouboru}\r\n" +
+                              $"Období: {nova.PocetDnu} dnů | Lékařů: {nova.Lekari.Count}\r\n\r\n" +
+                              "Výpočet se nespouští automaticky – klikni na tlačítko '▶ Start'.";
+            _tabulkaVykazu.Rows.Clear();
+
+            _logger.Zapis("SYSTEM", $"Načtena konfigurace '{nova.NazevScenare}' ze souboru {_cestaKSouboru}");
+            ObnovObrazovku();
+        }
+        catch (Exception ex)
+        {
+            _logger.Zapis("CHYBA", $"Výjimka při načítání {cesta}: {ex.Message}");
+            MessageBox.Show(this, $"Nepodařilo se přečíst soubor JSON:\n{ex.Message}", "Chyba JSON", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void PromitniNastaveniDoKonfigurace()
+    {
+        if (_konfig == null) return;
+        _konfig.PocetVlaken = (int)_numVlakna.Value;
+        if (_cmbRezim.SelectedItem is RezimVyhledavani rezim)
+            _konfig.Rezim = rezim;
+        _konfig.LimitReseni = (int)_numLimit.Value;
+        _konfig.TimeoutSekundy = (int)_numTimeout.Value;
+    }
+
+    private void SpustVypocet()
+    {
+        if (_konfig == null)
+        {
+            MessageBox.Show(this, "Nejprve vyber nebo načti konfigurační soubor JSON.", "Chybí konfigurace", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        PromitniNastaveniDoKonfigurace();
+        _naposledyZobrazenoReseni = -1;
+        _txtRozpis.Text = "Výpočet běží...";
+        _tabulkaVykazu.Rows.Clear();
+
+        if (!_resic.Spust(_konfig))
+        {
+            MessageBox.Show(this, _resic.PosledniChyba ?? "Výpočet se nepodařilo spustit.", "Chyba", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        if (_resic.ProblemySplnitelnosti.Count > 0)
+        {
+            _txtRozpis.Text = "Přípustný rozpis NEEXISTUJE (odhaleno předběžnou kontrolou):\r\n\r\n- " +
+                              string.Join("\r\n- ", _resic.ProblemySplnitelnosti);
+        }
+
+        ObnovObrazovku();
+    }
+
+    private void RestartujVypocet()
+    {
+        if (_konfig == null) return;
+        _resic.Zastav();
+
+        // Pokud uživatel mezitím upravil JSON v Poznámkovém bloku, načteme novou verzi z disku
+        if (!string.IsNullOrEmpty(_cestaKSouboru) && File.Exists(_cestaKSouboru))
+        {
+            DateTime casSouboru = File.GetLastWriteTimeUtc(_cestaKSouboru);
+            if (casSouboru != _posledniZmenaSouboru)
+                NactiSoubor(_cestaKSouboru);
+        }
+
+        SpustVypocet();
+    }
+
+    private void ObnovObrazovku()
+    {
+        AktualizujOvladaciPrvky();
+
+        // 1) Textový souhrn nahoře
+        string scenar = _konfig?.NazevScenare ?? "(není načten scénář)";
+        _lblStav.Text = $"Scénář: {scenar}   |   Stav: {_resic.PosledniStav}";
+        _lblInfo.Text = $"Čas: {_resic.UplynulyCas.TotalSeconds:F2} s   |   " +
+                        $"Nalezeno rozpisů: {_resic.CelkemNalezeno:N0}   |   " +
+                        $"Fronta úkolů: zbývá {_resic.ZbyvaUkoluVeFronte} z {_resic.CelkemUkolu}";
+
+        // 2) Tabulka stavu jednotlivých vláken
+        var stavy = _resic.ZiskejStavyVlaken();
+        while (_tabulkaVlaken.Rows.Count < stavy.Length)
+            _tabulkaVlaken.Rows.Add();
+        while (_tabulkaVlaken.Rows.Count > stavy.Length)
+            _tabulkaVlaken.Rows.RemoveAt(_tabulkaVlaken.Rows.Count - 1);
+
+        for (int i = 0; i < stavy.Length; i++)
+        {
+            var s = stavy[i];
+            var r = _tabulkaVlaken.Rows[i];
+            r.Cells[0].Value = $"Vlákno {s.IdVlakna}";
+            r.Cells[1].Value = s.Stav;
+            r.Cells[2].Value = s.ZpracovaneUkoly;
+            r.Cells[3].Value = s.ProhledaneStavy;
+            r.Cells[4].Value = s.NalezeneRozpisy;
+        }
+
+        // 3) Pokud přibyla nová uložená řešení, aktualizujeme výběr rozpisu a tabulku výkazu
+        var ulozena = _resic.ZiskejUlozenaReseni();
+        if (ulozena.Count != _naposledyZobrazenoReseni)
+        {
+            _naposledyZobrazenoReseni = ulozena.Count;
+            _lblPocetUlozenych.Text = $"z {ulozena.Count} uložených";
+            _numCisloRozpisu.Maximum = Math.Max(1, ulozena.Count);
+
+            if (ulozena.Count > 0)
+                ZobrazVybranyRozpisAVykaz();
+        }
+    }
+
+    private void ZobrazVybranyRozpisAVykaz()
+    {
+        if (_konfig == null) return;
+        var ulozena = _resic.ZiskejUlozenaReseni();
+        if (ulozena.Count == 0) return;
+
+        int index = Math.Clamp((int)_numCisloRozpisu.Value - 1, 0, ulozena.Count - 1);
+        var reseni = ulozena[index];
+        var pravidla = new KontrolaPravidel(_konfig);
+
+        // Tabulka rozpisu v záložce 1
+        _txtRozpis.Text = Vystup.NaformatujRozpis(_konfig, pravidla, reseni).Replace("\n", "\r\n");
+
+        // Mzdový výkaz hodin v záložce 3
+        var radky = VykazHodin.SpocitejVykaz(_konfig, pravidla, reseni);
+        _tabulkaVykazu.Rows.Clear();
+
+        int sumSmen = 0, sumCelkem = 0, sumDenni = 0, sumNocni = 0, sumVikend = 0, sumFond = 0, sumPrescas = 0;
+        foreach (var r in radky)
+        {
+            _tabulkaVykazu.Rows.Add(
+                r.Jmeno, $"{r.Uvazek:0.0}", r.PocetSmen, r.CelkemHodin,
+                r.DenniHodin, r.NocniHodin, r.VikendoveHodin, r.FondHodin, r.PrescasHodin);
+
+            sumSmen += r.PocetSmen;
+            sumCelkem += r.CelkemHodin;
+            sumDenni += r.DenniHodin;
+            sumNocni += r.NocniHodin;
+            sumVikend += r.VikendoveHodin;
+            sumFond += r.FondHodin;
+            sumPrescas += r.PrescasHodin;
+        }
+
+        // Tučný součtový řádek CELKEM dole v tabulce
+        int idxCelkem = _tabulkaVykazu.Rows.Add(
+            "CELKEM", "", sumSmen, sumCelkem, sumDenni, sumNocni, sumVikend, sumFond, sumPrescas);
+        _tabulkaVykazu.Rows[idxCelkem].DefaultCellStyle.Font = new Font(Font, FontStyle.Bold);
+        _tabulkaVykazu.Rows[idxCelkem].DefaultCellStyle.BackColor = Color.FromArgb(235, 240, 248);
+    }
+
+    private void ExportujVykazCsv()
+    {
+        if (_konfig == null) return;
+        var ulozena = _resic.ZiskejUlozenaReseni();
+        if (ulozena.Count == 0)
+        {
+            MessageBox.Show(this, "Zatím nebyl nalezen žádný rozpis. Nejdříve klikni na Start.", "Žádný rozpis", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        int index = Math.Clamp((int)_numCisloRozpisu.Value - 1, 0, ulozena.Count - 1);
+        var reseni = ulozena[index];
+        var pravidla = new KontrolaPravidel(_konfig);
+
+        string cestaCsv = VykazHodin.UlozVykazCsv(_konfig, pravidla, reseni);
+        _logger.Zapis("VYKAZ", $"Vygenerován mzdový výkaz pro rozpis #{reseni.CisloReseni}: {cestaCsv}");
+
+        _zalozky.SelectedIndex = 2; // Přepne rovnou na záložku Výkaz hodin
+        MessageBox.Show(this, $"Výkaz pro mzdovou účtárnu byl uložen do souboru:\n{cestaCsv}", "Export CSV hotov", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void AktualizujOvladaciPrvky()
+    {
+        bool bezi = _resic.Bezi;
+        bool pauza = _resic.Pozastaveno;
+        bool maKonfig = _konfig != null;
+        var rezim = _cmbRezim.SelectedItem is RezimVyhledavani r ? r : RezimVyhledavani.LIMIT;
+
+        // Nastavení lze měnit jen když výpočet neběží
+        _cmbScenare.Enabled = !bezi;
+        _btnNacist.Enabled = !bezi;
+        _numVlakna.Enabled = !bezi;
+        _cmbRezim.Enabled = !bezi;
+        _numLimit.Enabled = !bezi && rezim == RezimVyhledavani.LIMIT;
+        _numTimeout.Enabled = !bezi && rezim == RezimVyhledavani.TIMEOUT;
+        _btnUpravitJson.Enabled = !string.IsNullOrEmpty(_cestaKSouboru);
+
+        // Stav tlačítek podle aktuální fáze výpočtu
+        _btnStart.Enabled = maKonfig && !bezi;
+        _btnPauza.Enabled = bezi && !pauza;
+        _btnResume.Enabled = bezi && pauza;
+        _btnRestart.Enabled = maKonfig;
+        _btnStop.Enabled = bezi;
+        _btnVykazCsv.Enabled = maKonfig && _resic.ZiskejUlozenaReseni().Count > 0;
+    }
+
+    private void OtevriAktualniJson()
+    {
+        if (string.IsNullOrEmpty(_cestaKSouboru) || !File.Exists(_cestaKSouboru)) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo("notepad.exe", $"\"{_cestaKSouboru}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Nepodařilo se otevřít soubor:\n{ex.Message}", "Chyba", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void OtevriSlozkuVystupu()
+    {
+        string slozka = Path.Combine(AppContext.BaseDirectory, "vystup");
+        Directory.CreateDirectory(slozka);
+        OtevriSouborVExternimProgramu(slozka);
+    }
+
+    private void OtevriSouborVExternimProgramu(string cesta)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(cesta) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Nepodařilo se otevřít:\n{cesta}\n{ex.Message}", "Chyba", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private static string? NajdiSlozkuConfig()
+    {
+        string[] mozneSlozky =
+        {
+            Path.Combine(Directory.GetCurrentDirectory(), "config"),
+            Path.Combine(AppContext.BaseDirectory, "config"),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "config"))
+        };
+        return mozneSlozky.FirstOrDefault(Directory.Exists);
+    }
+
+    private static Label VytvorPopisek(string text) => new()
+    {
+        Text = text,
+        AutoSize = true,
+        Padding = new Padding(0, 6, 0, 0)
+    };
+
+    private static DataGridView VytvorTabulku() => new()
+    {
+        Dock = DockStyle.Fill,
+        ReadOnly = true,
+        AllowUserToAddRows = false,
+        AllowUserToDeleteRows = false,
+        RowHeadersVisible = false,
+        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+        SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+        BackgroundColor = Color.White
+    };
+
+    // Pomocná položka pro seznam scénářů v rozbalovacím menu (zobrazí krátký název, pamatuje si celou cestu)
+    private sealed class PolozkaSouboru
+    {
+        public string Nazev { get; }
+        public string Cesta { get; }
+        public PolozkaSouboru(string nazev, string cesta) { Nazev = nazev; Cesta = cesta; }
+        public override string ToString() => Nazev;
+    }
+}
