@@ -53,17 +53,9 @@ public class HlavniOkno : Form
     // --- Záložky uprostřed okna ---
     private readonly TabControl _zalozky = new() { Dock = DockStyle.Fill };
     private readonly NumericUpDown _numCisloRozpisu = new() { Minimum = 1, Maximum = 1, Value = 1, Width = 70 };
-    private readonly Label _lblPocetUlozenych = new() { AutoSize = true, Text = "z 0 uložených" };
-    private readonly TextBox _txtRozpis = new()
-    {
-        Dock = DockStyle.Fill,
-        Multiline = true,
-        ReadOnly = true,
-        ScrollBars = ScrollBars.Both,
-        WordWrap = false,
-        Font = new Font("Consolas", 10f),
-        BackColor = Color.White
-    };
+    private readonly Label _lblPocetUlozenych = new() { AutoSize = true, Text = "z 0 uložených", Padding = new Padding(0, 6, 12, 0) };
+    private readonly Label _lblRozpisInfo = new() { AutoSize = true, Padding = new Padding(0, 6, 0, 0), Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+    private readonly DataGridView _tabulkaRozpisu = VytvorTabulku();
     private readonly DataGridView _tabulkaVlaken = VytvorTabulku();
     private readonly DataGridView _tabulkaVykazu = VytvorTabulku();
 
@@ -148,13 +140,22 @@ public class HlavniOkno : Form
         panelStav.Controls.Add(_lblInfo);
         panelStav.Controls.Add(_lblVarovani);
 
-        // 4) Záložka 1: Rozpisy služeb
+        // 4) Záložka 1: Rozpisy služeb (přehledná tabulka po dnech se zvýrazněnými víkendy)
         var tabRozpisy = new TabPage("Rozpisy služeb");
-        var listaRozpisu = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(6, 4, 6, 4) };
+        var listaRozpisu = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6, 4, 6, 4), WrapContents = true };
         listaRozpisu.Controls.Add(VytvorPopisek("Zobrazit rozpis č.:"));
         listaRozpisu.Controls.Add(_numCisloRozpisu);
         listaRozpisu.Controls.Add(_lblPocetUlozenych);
-        tabRozpisy.Controls.Add(_txtRozpis);
+        listaRozpisu.Controls.Add(_lblRozpisInfo);
+
+        _tabulkaRozpisu.Columns.Add("Den", "Den");
+        _tabulkaRozpisu.Columns.Add("Denni", "Denní směna (7:00–19:00)");
+        _tabulkaRozpisu.Columns.Add("Nocni", "Noční směna (19:00–7:00)");
+        _tabulkaRozpisu.Columns[0].FillWeight = 45;
+        _tabulkaRozpisu.Columns[1].FillWeight = 100;
+        _tabulkaRozpisu.Columns[2].FillWeight = 100;
+
+        tabRozpisy.Controls.Add(_tabulkaRozpisu);
         tabRozpisy.Controls.Add(listaRozpisu);
 
         // 5) Záložka 2: Stav jednotlivých vláken
@@ -288,10 +289,9 @@ public class HlavniOkno : Form
                 ? "Upozornění (etika/BOZP): " + string.Join(" | ", varovani)
                 : "";
 
-            _txtRozpis.Text = $"Načten scénář: {nova.NazevScenare}\r\n" +
-                              $"Soubor: {_cestaKSouboru}\r\n" +
-                              $"Období: {nova.PocetDnu} dnů | Lékařů: {nova.Lekari.Count}\r\n\r\n" +
-                              "Výpočet se nespouští automaticky – klikni na tlačítko '▶ Start'.";
+            _lblRozpisInfo.ForeColor = Color.Black;
+            _lblRozpisInfo.Text = $"Načteno: {nova.PocetDnu} dnů, {nova.Lekari.Count} lékařů – klikni na '▶ Start'.";
+            _tabulkaRozpisu.Rows.Clear();
             _tabulkaVykazu.Rows.Clear();
 
             _logger.Zapis("SYSTEM", $"Načtena konfigurace '{nova.NazevScenare}' ze souboru {_cestaKSouboru}");
@@ -324,7 +324,9 @@ public class HlavniOkno : Form
 
         PromitniNastaveniDoKonfigurace();
         _naposledyZobrazenoReseni = -1;
-        _txtRozpis.Text = "Výpočet běží...";
+        _lblRozpisInfo.ForeColor = Color.Black;
+        _lblRozpisInfo.Text = "Výpočet běží...";
+        _tabulkaRozpisu.Rows.Clear();
         _tabulkaVykazu.Rows.Clear();
 
         if (!_resic.Spust(_konfig))
@@ -335,8 +337,8 @@ public class HlavniOkno : Form
 
         if (_resic.ProblemySplnitelnosti.Count > 0)
         {
-            _txtRozpis.Text = "Přípustný rozpis NEEXISTUJE (odhaleno předběžnou kontrolou):\r\n\r\n- " +
-                              string.Join("\r\n- ", _resic.ProblemySplnitelnosti);
+            _lblRozpisInfo.ForeColor = Color.DarkRed;
+            _lblRozpisInfo.Text = "Přípustný rozpis NEEXISTUJE: " + string.Join(" | ", _resic.ProblemySplnitelnosti);
         }
 
         ObnovObrazovku();
@@ -410,8 +412,21 @@ public class HlavniOkno : Form
         var reseni = ulozena[index];
         var pravidla = new KontrolaPravidel(_konfig);
 
-        // Tabulka rozpisu v záložce 1
-        _txtRozpis.Text = Vystup.NaformatujRozpis(_konfig, pravidla, reseni).Replace("\n", "\r\n");
+        // Tabulka rozpisu v záložce 1 (se zvýrazněním víkendových dnů)
+        _tabulkaRozpisu.Rows.Clear();
+        for (int den = 0; den < _konfig.PocetDnu; den++)
+        {
+            string denPopis = $"Den {den + 1} ({pravidla.NazevDne(den)})";
+            string denniText = string.Join(", ", reseni.Smeny[den * 2].Select(i => _konfig.Lekari[i].Jmeno));
+            string nocniText = string.Join(", ", reseni.Smeny[den * 2 + 1].Select(i => _konfig.Lekari[i].Jmeno));
+
+            int rowIdx = _tabulkaRozpisu.Rows.Add(denPopis, denniText, nocniText);
+            if (pravidla.JeVikend(den))
+                _tabulkaRozpisu.Rows[rowIdx].DefaultCellStyle.BackColor = Color.FromArgb(240, 246, 255);
+        }
+
+        _lblRozpisInfo.ForeColor = Color.Black;
+        _lblRozpisInfo.Text = $"Rozpis #{reseni.CisloReseni} (našlo Vlákno {reseni.CisloVlakna}, splněné preference: {reseni.SplnenePreference})";
 
         // Mzdový výkaz hodin v záložce 3
         var radky = VykazHodin.SpocitejVykaz(_konfig, pravidla, reseni);
