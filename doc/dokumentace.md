@@ -5,10 +5,10 @@
 | **Název projektu** | Plánovač služeb lékařů v nemocnici (`PlanovacSluzeb`) |
 | **Autor** | *Michael Dluhoš* |
 | **Kontakt** | *dluhos@spsejecna.cz* |
-| **Datum vypracování** | 28. 12. 2026 |
+| **Datum vypracování** | 1. 1. 2027 |
 | **Škola** | *SPŠE Ječná* |
 | **Typ projektu** | Školní projekt do předmětu PV (Programové vybavení) |
-| **Verze** | 1.4 |
+| **Verze** | 1.5 |
 
 ---
 
@@ -21,23 +21,23 @@ Cílem aplikace je univerzální, fyzicky paralelní vyhledávání přípustný
 ```mermaid
 flowchart LR
     U(["Uživatel / Plánovač"])
-    U --> UC1["Načíst a upravit konfiguraci JSON"]
+    U --> UC1["Vytvořit, načíst a upravit konfiguraci v okně"]
     U --> UC2["Spustit paralelní generování (BEZ_OMEZENI / LIMIT / TIMEOUT)"]
-    U --> UC3["Sledovat stav vláken (stav)"]
-    U --> UC4["Pozastavit a obnovit výpočet (pauza / resume)"]
-    U --> UC5["Restartovat nebo ukončit výpočet (restart / stop / konec)"]
-    U --> UC6["Zobrazit a uložit rozpisy (vysledky)"]
-    U --> UC7["Vygenerovat výkaz hodin pro účtárnu + CSV (vykaz)"]
+    U --> UC3["Sledovat stav vláken (Stav vláken)"]
+    U --> UC4["Pozastavit a obnovit výpočet (Pauza / Resume)"]
+    U --> UC5["Restartovat nebo ukončit výpočet (Restart / Stop / Ukončit)"]
+    U --> UC6["Zobrazit a uložit rozpisy (Rozpisy služeb)"]
+    U --> UC7["Vygenerovat výkaz hodin pro účtárnu + CSV"]
 ```
 
-- Univerzální zadávání nemocnice, délky období, lékařů, kvalifikací, dostupnosti, limitů směn, výjimek pro konkrétní dny (`PozadavkyDnu`) a vztahů mezi lékaři prostřednictvím konfiguračního souboru JSON bez nutnosti měnit zdrojový kód.
+- Univerzální zadávání nemocnice, délky období, lékařů, kvalifikací, dostupnosti, limitů směn, výjimek pro konkrétní dny (`PozadavkyDnu`) a vztahů mezi lékaři přímo přes grafické rozhraní (tlačítka, rozbalovací seznamy a dialogy) s ukládáním/načítáním do formátu JSON – bez nutnosti měnit zdrojový kód ani ručně editovat JSON.
 - Skutečné fyzické paralelní zpracování na nastavitelném počtu vláken bez duplicitní práce a bez uváznutí (deadlock).
 - Podpora tří režimů vyhledávání:
   1. `BEZ_OMEZENI` – nalezení všech přípustných rozpisů.
   2. `LIMIT` – nalezení nejvýše $N$ různých přípustných rozpisů.
   3. `TIMEOUT` – vyhledávání nejdéle po dobu $X$ sekund.
 - Aplikace po spuštění nezačíná výpočet automaticky; otevře grafické okno a čeká na pokyn uživatele.
-- Interaktivní okenní ovládání tlačítky (Windows Forms) po celou dobu běhu: **Načíst JSON**, **Upravit JSON**, **Uložit JSON**, přepínače globálních pravidel přímo v okně, **Start**, **Pauza**, **Resume**, **Restart**, **Stop**, **Export výkazu (CSV)**, **Složka výstupů**, **Otevřít log**, **Ukončit** + 4 záložky (*Rozpisy služeb*, *Lékaři a zadání*, *Stav vláken*, *Výkaz hodin pro účtárnu*).
+- Interaktivní okenní ovládání tlačítky (Windows Forms) po celou dobu běhu: **+ Nový**, **Načíst...**, **Uložit**, **Uložit jako...**, přepínače globálních pravidel přímo v okně, kompletní správa lékařů, směn, kvalifikací, výjimek dnů a vztahů přes dialogy, **Start**, **Pauza**, **Resume**, **Restart**, **Stop**, **Export výkazu (CSV)**, **Složka výstupů**, **Otevřít log**, **Ukončit** + 5 záložek (*Rozpisy služeb*, *Lékaři*, *Nastavení oddělení*, *Stav vláken*, *Výkaz hodin pro účtárnu*).
 - **Vlastní rozšíření (něco navíc) – Měsíční výkaz hodin pro účtárnu**: pro libovolný nalezený rozpis spočítá tabulku pro mzdovou účetní (celkem hodin, denní hodiny, noční hodiny, víkendové hodiny, fond pracovní doby podle úvazku a přesčasy) a uloží ji jako `.csv` pro přímé otevření v Excelu.
 - Průběžné logování činnosti vláken na disk s okamžitým zápisem (`AutoFlush`) pro zpětnou analýzu i po náhlém pádu či restartu OS.
 - Podpora souběžného spuštění více instancí programu (unikátní názvy logů a výstupů s ID procesu `PID`).
@@ -61,6 +61,13 @@ classDiagram
         +SpustVypocet()
         +ObnovObrazovku()
         +ExportujVykazCsv()
+    }
+    class DialogyKonfigurace {
+        +DialogLekar
+        +DialogKvalifikace
+        +DialogPozadavekDne
+        +DialogDvojiceLekaru
+        +DialogVyzadujeKolegu
     }
     class ParalelniResic {
         -ConcurrentQueue~Ukol~ _frontaUkolu
@@ -107,6 +114,7 @@ classDiagram
     Program --> ParalelniResic
     Program --> Logger
     HlavniOkno --> ParalelniResic
+    HlavniOkno --> DialogyKonfigurace
     HlavniOkno --> Konfigurace
     HlavniOkno --> Logger
     HlavniOkno --> Vystup
@@ -224,7 +232,7 @@ sequenceDiagram
 
 ### Export: Výsledky (`vystup/`) a Logy (`logs/`)
 - **Výsledky**: Po dokončení se uloží čitelný soubor `vystup/vysledek_<scenar>_<cas>_PID<pid>.txt` s tabulkou po dnech (Denní 7:00–19:00, Noční 19:00–7:00) a souhrnem počtu směn jednotlivých lékařů.
-- **Výkaz pro účtárnu (CSV)**: Příkaz `vykaz [cislo]` vygeneruje tabulku v konzoli a uloží soubor `vystup/vykaz_<scenar>_R<cislo>_<cas>_PID<pid>.csv` (oddělovač `;`, kódování UTF-8 s BOM pro český Excel) se sloupci `Lekar;Uvazek;PocetSmen;CelkemHodin;DenniHodin;NocniHodin;VikendoveHodin;FondHodin;PrescasHodin`.
+- **Výkaz pro účtárnu (CSV)**: Záložka *Výkaz hodin pro účtárnu* a tlačítko **Export výkazu (CSV)** uloží soubor `vystup/vykaz_<scenar>_R<cislo>_<cas>_PID<pid>.csv` (oddělovač `;`, kódování UTF-8 s BOM pro český Excel) se sloupci `Lekar;Uvazek;PocetSmen;CelkemHodin;DenniHodin;NocniHodin;VikendoveHodin;FondHodin;PrescasHodin`.
 - **Logy**: Zapisují se okamžitě do `logs/beh_<cas>_PID<pid>.log` ve formátu `[YYYY-MM-DD HH:mm:ss.fff] [ZDROJ] Zpráva`.
 
 ---
@@ -242,11 +250,11 @@ sequenceDiagram
 
 | Chybový stav | Příčina | Chování aplikace a řešení |
 |---|---|---|
-| Soubor nenalezen | Špatná cesta u příkazu `nacist` | Aplikace vypíše chybu a pokračuje bez pádu; uživatel zadá správnou cestu. |
-| Neplatný formát JSON | Syntaktická chyba v konfiguraci | Zachyceno blokem `try/catch`, zalogováno do `.log`, opravit JSON a znovu načíst. |
-| Neplatné nebo rozporné hodnoty konfigurace | Např. `PocetDnu < 1`, `PocetVlaken < 1`, neznámé jméno lékaře, `MinSmenCelkem > MaxSmenCelkem`, `Uvazek <= 0` | Odhaleno v `KontrolaPravidel.OverKonfiguraci`, vypíše přesný seznam chyb a nespustí výpočet. |
-| Eticky / zdravotně riziková kombinace pravidel | Např. `MaxSmenZaDen > 1` (24 h v kuse), vypnutý `ZakazDenniPoNocni`, neomezené dny v řadě | `KontrolaPravidel.OverEtickaVarovani` vypíše upozornění `[!]` (výpočet neblokuje, protože modelové scénáře jako VO1/VU3 tyto kombinace záměrně používají). |
-| Přerušení klávesou `Ctrl+C` | Uživatel ukončí okno konzole klávesovou zkratkou | Zachyceno událostí `Console.CancelKeyPress`, čistě ukončí vlákna a zapíše ukončení do logu. |
+| Soubor nenalezen / nelze přečíst | Chybná cesta nebo poškozený soubor při načítání | Aplikace zobrazí chybový dialog a pokračuje bez pádu; uživatel vybere jiný soubor nebo založí nový scénář. |
+| Neplatný formát JSON | Syntaktická chyba v ručně upraveném souboru | Zachyceno blokem `try/catch`, zalogováno do `.log` a zobrazeno uživateli. |
+| Neplatné nebo rozporné hodnoty konfigurace | Např. `PocetDnu < 1`, `PocetVlaken < 1`, neznámé jméno lékaře, `MinSmenCelkem > MaxSmenCelkem`, `Uvazek <= 0` | Odhaleno v `KontrolaPravidel.OverKonfiguraci`, zobrazí přesný seznam chyb a nespustí výpočet. |
+| Eticky / zdravotně riziková kombinace pravidel | Např. `MaxSmenZaDen > 1` (24 h v kuse), vypnutý `ZakazDenniPoNocni`, neomezené dny v řadě | `KontrolaPravidel.OverEtickaVarovani` zobrazí červené upozornění přímo v okně (výpočet neblokuje, protože modelové scénáře jako VO1/VU3 tyto kombinace záměrně používají). |
+| Zavření okna za běhu | Uživatel klikne na **✖ Ukončit** nebo křížek okna | Zachyceno událostí `FormClosing`, čistě zastaví všechna vlákna (`_resic.Zastav()`) a zapíše ukončení do logu. |
 | Nesplnitelný rozpis (např. R5X) | Nedostatek dostupných lékařů v konkrétní den nebo nesplnitelné minimum | Odhaleno v `OverSplnitelnost`, vypíše konkrétní den a důvod, vrátí 0 řešení. |
 | Náhlý pád / restart OS | Výpadek napájení během výpočtu | `Logger` má `AutoFlush = true`, takže průběh všech vláken do okamžiku výpadku zůstane uložen v `logs/`. |
 | Souběžné spuštění dvou instancí | Uživatel spustí program dvakrát najednou | Každá instance má v názvu logu a výstupu vlastní `PID`, soubory se nepřepisují. |
@@ -284,4 +292,5 @@ Všechny funkční i nefunkční požadavky ze zadání jsou splněny a ověřen
 - **v1.2 (27. 12. 2026)**: Doplněna podpora výjimek počtu lékařů pro konkrétní dny (`PozadavkyDnu`), detekce rozporných pravidel (`Min > Max`), etická/BOZP upozornění, vláknově bezpečné čtení výsledků za běhu (`ZiskejUlozenaReseni`), chytrý `restart`, ošetření `Ctrl+C`, `sablona.json`, soubor `LICENSE`, `RollForward=Major` a Test 9.
 - **v1.3 (28. 12. 2026)**: Převod uživatelského rozhraní z konzole na plnohodnotnou grafickou okenní aplikaci (Windows Forms – `HlavniOkno.cs`) s tlačítky pro běžného uživatele, živou tabulkou vláken a tabulkou mzdového výkazu hodin.
 - **v1.4 (28. 12. 2026)**: Vylepšení použitelnosti pro běžného uživatele – tabulkový rozpis služeb se zvýrazněním víkendů, záložka *Lékaři a zadání*, řádek přepínačů globálních pravidel v okně + tlačítko *Uložit JSON*, automatické přenačtení upraveného JSONu při *Start*, lidská čeština v upozorněních se zalomením textu a přímé otevření vyexportovaného CSV.
+- **v1.5 (1. 1. 2027)**: Kompletní grafická konfigurace bez nutnosti editovat JSON – přidány dialogy (`DialogyKonfigurace.cs`) pro přidání/úpravu/smazání lékařů, požadovaných kvalifikací, výjimek dnů a vztahů mezi lékaři, nová záložka *Nastavení oddělení* a tlačítka **+ Nový**, **Uložit** a **Uložit jako...**.
 - **Známá omezení**: Při zadání velmi velkého období v režimu `BEZ_OMEZENI` může existovat astronomický počet rozpisů (miliardy), proto je pro velké úlohy vhodné použít režim `LIMIT` nebo `TIMEOUT`.
