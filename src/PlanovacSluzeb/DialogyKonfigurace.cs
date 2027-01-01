@@ -426,6 +426,12 @@ public class DialogKvalifikace : Form
     private readonly NumericUpDown _numMinPocet = new() { Minimum = 1, Maximum = 50, Value = 1, Width = 65 };
     private readonly ComboBox _cmbSmena = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140 };
 
+    private static readonly string[] VychoziKvalifikace =
+    {
+        "chirurgie", "intenzivní medicína", "anesteziologie",
+        "interna", "pediatrie", "kardiologie", "neurologie", "ortopedie"
+    };
+
     public DialogKvalifikace(IEnumerable<string> znameKvalifikace)
     {
         Text = "Přidat požadovanou kvalifikaci";
@@ -438,16 +444,33 @@ public class DialogKvalifikace : Form
         Font = new Font("Segoe UI", 9f);
         Padding = new Padding(12);
 
-        foreach (string k in znameKvalifikace.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x))
+        // Nejprve kvalifikace aktuálních lékařů, pak běžné nemocniční kvalifikace (bez duplicit)
+        var vsechny = znameKvalifikace
+            .Concat(VychoziKvalifikace)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string k in vsechny)
             _cmbKvalifikace.Items.Add(k);
         if (_cmbKvalifikace.Items.Count > 0) _cmbKvalifikace.SelectedIndex = 0;
 
         _cmbSmena.Items.AddRange(new object[] { "Obě směny", "Jen denní", "Jen noční" });
         _cmbSmena.SelectedIndex = 0;
 
+        var pnlKval = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, Margin = new Padding(0) };
+        pnlKval.Controls.Add(_cmbKvalifikace);
+        pnlKval.Controls.Add(new Label
+        {
+            Text = "Vyber ze seznamu nebo napiš vlastní název",
+            AutoSize = true,
+            ForeColor = Color.DimGray,
+            Font = new Font("Segoe UI", 8f)
+        });
+
         var tbl = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill };
         tbl.Controls.Add(new Label { Text = "Kvalifikace:", AutoSize = true, Padding = new Padding(0, 5, 8, 0) }, 0, 0);
-        tbl.Controls.Add(_cmbKvalifikace, 1, 0);
+        tbl.Controls.Add(pnlKval, 1, 0);
         tbl.Controls.Add(new Label { Text = "Min. počet lékařů:", AutoSize = true, Padding = new Padding(0, 5, 8, 0) }, 0, 1);
         tbl.Controls.Add(_numMinPocet, 1, 1);
         tbl.Controls.Add(new Label { Text = "Platí pro směnu:", AutoSize = true, Padding = new Padding(0, 5, 8, 0) }, 0, 2);
