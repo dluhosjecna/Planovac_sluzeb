@@ -30,10 +30,11 @@ public class HlavniOkno : Form
     };
 
     // --- Ovládací prvky horního panelu (výběr konfigurace a parametrů) ---
-    private readonly ComboBox _cmbScenare = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 210 };
-    private readonly Button _btnNacist = new() { Text = "Načíst JSON...", Width = 105, Height = 28 };
-    private readonly Button _btnUpravitJson = new() { Text = "Upravit JSON", Width = 98, Height = 28 };
-    private readonly Button _btnUlozitJson = new() { Text = "Uložit JSON", Width = 92, Height = 28 };
+    private readonly ComboBox _cmbScenare = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 195 };
+    private readonly Button _btnNovyScenar = new() { Text = "+ Nový", Width = 68, Height = 28 };
+    private readonly Button _btnNacist = new() { Text = "Načíst...", Width = 72, Height = 28 };
+    private readonly Button _btnUlozit = new() { Text = "Uložit", Width = 64, Height = 28 };
+    private readonly Button _btnUlozitJako = new() { Text = "Uložit jako...", Width = 88, Height = 28 };
     private readonly NumericUpDown _numVlakna = new() { Minimum = 1, Maximum = 64, Value = Math.Max(1, Environment.ProcessorCount), Width = 52 };
     private readonly ComboBox _cmbRezim = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 125 };
     private readonly NumericUpDown _numLimit = new() { Minimum = 1, Maximum = 1000000, Value = 10, Width = 78 };
@@ -66,10 +67,44 @@ public class HlavniOkno : Form
 
     // --- Záložky uprostřed okna ---
     private readonly TabControl _zalozky = new() { Dock = DockStyle.Fill };
+    private TabPage _tabVykaz = null!;
+    private TabPage _tabOddeleni = null!;
     private readonly NumericUpDown _numCisloRozpisu = new() { Minimum = 1, Maximum = 1, Value = 1, Width = 70 };
     private readonly Label _lblPocetUlozenych = new() { AutoSize = true, Text = "z 0 uložených", Padding = new Padding(0, 6, 12, 0) };
     private readonly Label _lblRozpisInfo = new() { AutoSize = true, Padding = new Padding(0, 6, 0, 0), Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
     private readonly Label _lblZadaniSouhrn = new() { AutoSize = true, Padding = new Padding(6, 6, 6, 6) };
+
+    // --- Tlačítka pro správu lékařů ---
+    private readonly Button _btnPridatLekare = new() { Text = "+ Přidat lékaře", Width = 120, Height = 28, BackColor = Color.FromArgb(220, 245, 220) };
+    private readonly Button _btnUpravitLekare = new() { Text = "✎ Upravit vybraného", Width = 145, Height = 28 };
+    private readonly Button _btnSmazatLekare = new() { Text = "✖ Smazat lékaře", Width = 125, Height = 28, BackColor = Color.FromArgb(255, 225, 225) };
+
+    // --- Prvky záložky Nastavení oddělení (období, směny, kvalifikace, výjimky dnů, vztahy) ---
+    private readonly TextBox _txtNazevScenare = new() { Width = 240 };
+    private readonly NumericUpDown _numPocetDnu = new() { Minimum = 1, Maximum = 365, Value = 7, Width = 60 };
+    private readonly ComboBox _cmbPocatecniDen = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 115 };
+    private readonly NumericUpDown _numMaxUlozenych = new() { Minimum = 1, Maximum = 100000, Value = 100, Width = 75 };
+    private readonly NumericUpDown _numLekaruDenni = new() { Minimum = 1, Maximum = 50, Value = 1, Width = 55 };
+    private readonly NumericUpDown _numLekaruNocni = new() { Minimum = 1, Maximum = 50, Value = 1, Width = 55 };
+    private readonly CheckBox _chkVikendDenni = new() { Text = "Víkend denní:", AutoSize = true, Padding = new Padding(8, 4, 0, 0) };
+    private readonly NumericUpDown _numVikendDenni = new() { Minimum = 1, Maximum = 50, Value = 1, Width = 55 };
+    private readonly CheckBox _chkVikendNocni = new() { Text = "Víkend noční:", AutoSize = true, Padding = new Padding(8, 4, 0, 0) };
+    private readonly NumericUpDown _numVikendNocni = new() { Minimum = 1, Maximum = 50, Value = 1, Width = 55 };
+
+    private readonly ListBox _lstKvalifikace = new() { Width = 360, Height = 95 };
+    private readonly Button _btnPridatKvalifikaci = new() { Text = "+ Přidat kvalifikaci", Width = 135, Height = 27 };
+    private readonly Button _btnSmazatKvalifikaci = new() { Text = "✖ Smazat", Width = 85, Height = 27 };
+
+    private readonly ListBox _lstPozadavkyDnu = new() { Width = 360, Height = 95 };
+    private readonly Button _btnPridatPozadavekDne = new() { Text = "+ Přidat výjimku dne", Width = 145, Height = 27 };
+    private readonly Button _btnSmazatPozadavekDne = new() { Text = "✖ Smazat", Width = 85, Height = 27 };
+
+    private readonly ListBox _lstVztahy = new() { Width = 520, Height = 110 };
+    private readonly Button _btnZakazSpolecne = new() { Text = "+ Nesmí sloužit spolu", Width = 148, Height = 27 };
+    private readonly Button _btnJenVikend = new() { Text = "+ Spolu jen o víkendu", Width = 148, Height = 27 };
+    private readonly Button _btnVyzadujeKolegu = new() { Text = "+ Vyžaduje kolegu", Width = 135, Height = 27 };
+    private readonly Button _btnSmazatVztah = new() { Text = "✖ Smazat vztah", Width = 115, Height = 27 };
+    private readonly List<OdkazVztahu> _odkazyVztahu = new();
 
     private readonly DataGridView _tabulkaRozpisu = VytvorTabulku();
     private readonly DataGridView _tabulkaLekaru = VytvorTabulku();
@@ -125,9 +160,10 @@ public class HlavniOkno : Form
 
         panelKonfig.Controls.Add(VytvorPopisek("Scénář:"));
         panelKonfig.Controls.Add(_cmbScenare);
+        panelKonfig.Controls.Add(_btnNovyScenar);
         panelKonfig.Controls.Add(_btnNacist);
-        panelKonfig.Controls.Add(_btnUpravitJson);
-        panelKonfig.Controls.Add(_btnUlozitJson);
+        panelKonfig.Controls.Add(_btnUlozit);
+        panelKonfig.Controls.Add(_btnUlozitJako);
         panelKonfig.Controls.Add(VytvorPopisek("  Vlákna:"));
         panelKonfig.Controls.Add(_numVlakna);
         panelKonfig.Controls.Add(VytvorPopisek("  Režim:"));
@@ -200,8 +236,8 @@ public class HlavniOkno : Form
         tabRozpisy.Controls.Add(_tabulkaRozpisu);
         tabRozpisy.Controls.Add(listaRozpisu);
 
-        // 6) Záložka 2: Přehled načtených lékařů, jejich omezení a vztahů (v češtině bez nutnosti číst JSON)
-        var tabLekari = new TabPage("Lékaři a zadání");
+        // 6) Záložka 2: Přehled a správa lékařů (přidat / upravit / smazat přímo tlačítky)
+        var tabLekari = new TabPage("Lékaři");
         var panelZadani = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
@@ -210,6 +246,18 @@ public class HlavniOkno : Form
             Padding = new Padding(6, 4, 6, 4)
         };
         panelZadani.Controls.Add(_lblZadaniSouhrn);
+
+        var panelTlacitkaLekari = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Padding = new Padding(6, 4, 6, 4),
+            WrapContents = true
+        };
+        panelTlacitkaLekari.Controls.Add(_btnPridatLekare);
+        panelTlacitkaLekari.Controls.Add(_btnUpravitLekare);
+        panelTlacitkaLekari.Controls.Add(_btnSmazatLekare);
+        panelTlacitkaLekari.Controls.Add(VytvorPopisek("  (Tip: dvojklik na řádek otevře úpravu lékaře)"));
 
         _tabulkaLekaru.Columns.Add("Lekar", "Lékař");
         _tabulkaLekaru.Columns.Add("Kvalifikace", "Kvalifikace");
@@ -223,9 +271,13 @@ public class HlavniOkno : Form
         _tabulkaLekaru.Columns[6].FillWeight = 60;
 
         tabLekari.Controls.Add(_tabulkaLekaru);
+        tabLekari.Controls.Add(panelTlacitkaLekari);
         tabLekari.Controls.Add(panelZadani);
 
-        // 7) Záložka 3: Stav jednotlivých vláken
+        // 7) Záložka 3: Nastavení oddělení (období, počty lékařů na směnách, kvalifikace, výjimky dnů, vztahy)
+        _tabOddeleni = SestavZalozkuOddeleni();
+
+        // 8) Záložka 4: Stav jednotlivých vláken
         var tabVlakna = new TabPage("Stav vláken");
         _tabulkaVlaken.Columns.Add("Vlakno", "Vlákno");
         _tabulkaVlaken.Columns.Add("Stav", "Stav");
@@ -234,8 +286,8 @@ public class HlavniOkno : Form
         _tabulkaVlaken.Columns.Add("Nalezeno", "Nalezené rozpisy");
         tabVlakna.Controls.Add(_tabulkaVlaken);
 
-        // 8) Záložka 4: Mzdový výkaz hodin pro účtárnu (vlastní rozšíření #47)
-        var tabVykaz = new TabPage("Výkaz hodin pro účtárnu");
+        // 9) Záložka 5: Mzdový výkaz hodin pro účtárnu (vlastní rozšíření #47)
+        _tabVykaz = new TabPage("Výkaz hodin pro účtárnu");
         _tabulkaVykazu.Columns.Add("Lekar", "Lékař");
         _tabulkaVykazu.Columns.Add("Uvazek", "Úvazek");
         _tabulkaVykazu.Columns.Add("Smen", "Směn");
@@ -245,12 +297,13 @@ public class HlavniOkno : Form
         _tabulkaVykazu.Columns.Add("Vikend", "Víkend h");
         _tabulkaVykazu.Columns.Add("Fond", "Fond h");
         _tabulkaVykazu.Columns.Add("Prescas", "Přesčas h");
-        tabVykaz.Controls.Add(_tabulkaVykazu);
+        _tabVykaz.Controls.Add(_tabulkaVykazu);
 
         _zalozky.TabPages.Add(tabRozpisy);
         _zalozky.TabPages.Add(tabLekari);
+        _zalozky.TabPages.Add(_tabOddeleni);
         _zalozky.TabPages.Add(tabVlakna);
-        _zalozky.TabPages.Add(tabVykaz);
+        _zalozky.TabPages.Add(_tabVykaz);
 
         // Pořadí přidání je u Dock = Top důležité (přidáváme odspodu nahoru)
         Controls.Add(_zalozky);
@@ -269,18 +322,47 @@ public class HlavniOkno : Form
                 NactiSoubor(p.Cesta);
         };
 
+        _btnNovyScenar.Click += (_, _) => VytvorNovyScenar();
         _btnNacist.Click += (_, _) => VyberSouborDialogem();
-        _btnUpravitJson.Click += (_, _) => OtevriAktualniJson();
-        _btnUlozitJson.Click += (_, _) => UlozAktualniJson();
+        _btnUlozit.Click += (_, _) => UlozAktualniJson();
+        _btnUlozitJako.Click += (_, _) => UlozAktualniJsonJako();
         _cmbRezim.SelectedIndexChanged += (_, _) => AktualizujOvladaciPrvky();
 
-        // Při změně libovolného pravidla v okně hned přepočítáme etická/BOZP upozornění
+        // Při změně libovolného pravidla v okně hned přepočítáme etická/BOZP upozornění a přehled
         _chkZakazDenniPoNocni.CheckedChanged += (_, _) => ZmenaPravidlaVOkne();
         _chkZakazDveNocni.CheckedChanged += (_, _) => ZmenaPravidlaVOkne();
         _numMaxSmenZaDen.ValueChanged += (_, _) => ZmenaPravidlaVOkne();
         _chkMaxDnuZaSebou.CheckedChanged += (_, _) => ZmenaPravidlaVOkne();
         _numMaxDnuZaSebou.ValueChanged += (_, _) => ZmenaPravidlaVOkne();
         _numFondHodin.ValueChanged += (_, _) => ZmenaPravidlaVOkne();
+
+        // Nastavení oddělení (období a počty lékařů na směnách)
+        _txtNazevScenare.TextChanged += (_, _) => ZmenaPravidlaVOkne();
+        _numPocetDnu.ValueChanged += (_, _) => ZmenaPravidlaVOkne();
+        _cmbPocatecniDen.SelectedIndexChanged += (_, _) => ZmenaPravidlaVOkne();
+        _numMaxUlozenych.ValueChanged += (_, _) => ZmenaPravidlaVOkne();
+        _numLekaruDenni.ValueChanged += (_, _) => ZmenaPravidlaVOkne();
+        _numLekaruNocni.ValueChanged += (_, _) => ZmenaPravidlaVOkne();
+        _chkVikendDenni.CheckedChanged += (_, _) => ZmenaPravidlaVOkne();
+        _numVikendDenni.ValueChanged += (_, _) => ZmenaPravidlaVOkne();
+        _chkVikendNocni.CheckedChanged += (_, _) => ZmenaPravidlaVOkne();
+        _numVikendNocni.ValueChanged += (_, _) => ZmenaPravidlaVOkne();
+
+        // Správa lékařů tlačítky i dvojklikem
+        _btnPridatLekare.Click += (_, _) => PridatLekare();
+        _btnUpravitLekare.Click += (_, _) => UpravitVybranehoLekare();
+        _btnSmazatLekare.Click += (_, _) => SmazatVybranehoLekare();
+        _tabulkaLekaru.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0 && !_resic.Bezi) UpravitVybranehoLekare(); };
+
+        // Kvalifikace, výjimky dnů a vztahy mezi lékaři
+        _btnPridatKvalifikaci.Click += (_, _) => PridatKvalifikaci();
+        _btnSmazatKvalifikaci.Click += (_, _) => SmazatKvalifikaci();
+        _btnPridatPozadavekDne.Click += (_, _) => PridatPozadavekDne();
+        _btnSmazatPozadavekDne.Click += (_, _) => SmazatPozadavekDne();
+        _btnZakazSpolecne.Click += (_, _) => PridatVztahDvojice(jenVikend: false);
+        _btnJenVikend.Click += (_, _) => PridatVztahDvojice(jenVikend: true);
+        _btnVyzadujeKolegu.Click += (_, _) => PridatVztahKolegy();
+        _btnSmazatVztah.Click += (_, _) => SmazatVybranyVztah();
 
         _btnStart.Click += (_, _) => SpustVypocet();
         _btnPauza.Click += (_, _) => { _resic.Pauza(); ObnovObrazovku(); };
@@ -364,23 +446,9 @@ public class HlavniOkno : Form
             _posledniZmenaSouboru = File.GetLastWriteTimeUtc(_cestaKSouboru);
             _naposledyZobrazenoReseni = -1;
 
-            // Promítneme hodnoty z JSONu do prvků v okně (příznak _nacitamKonfiguraci zabrání zbytečným mezikrokům)
-            _nacitamKonfiguraci = true;
-            _numVlakna.Value = Math.Clamp(nova.PocetVlaken, (int)_numVlakna.Minimum, (int)_numVlakna.Maximum);
-            VyberRezimVCombo(nova.Rezim);
-            _numLimit.Value = Math.Clamp(nova.LimitReseni, (int)_numLimit.Minimum, (int)_numLimit.Maximum);
-            _numTimeout.Value = Math.Clamp(nova.TimeoutSekundy, (int)_numTimeout.Minimum, (int)_numTimeout.Maximum);
+            NaplnOvladaciPrvkyZKonfigurace(nova);
 
-            _chkZakazDenniPoNocni.Checked = nova.Pravidla.ZakazDenniPoNocni;
-            _chkZakazDveNocni.Checked = nova.Pravidla.ZakazDveNocniPoSobe;
-            _numMaxSmenZaDen.Value = Math.Clamp(nova.Pravidla.MaxSmenZaDen, (int)_numMaxSmenZaDen.Minimum, (int)_numMaxSmenZaDen.Maximum);
-            _chkMaxDnuZaSebou.Checked = nova.Pravidla.MaxDnuZaSebou.HasValue;
-            if (nova.Pravidla.MaxDnuZaSebou.HasValue)
-                _numMaxDnuZaSebou.Value = Math.Clamp(nova.Pravidla.MaxDnuZaSebou.Value, (int)_numMaxDnuZaSebou.Minimum, (int)_numMaxDnuZaSebou.Maximum);
-            _numFondHodin.Value = Math.Clamp(nova.FondHodinZaTyden, (int)_numFondHodin.Minimum, (int)_numFondHodin.Maximum);
-            _nacitamKonfiguraci = false;
-
-            // Zobrazíme přehled lékařů, vztahů a případných etických upozornění
+            // Zobrazíme přehled lékařů, nastavení oddělení a případných etických upozornění
             NaplnPrehledLekaru(nova);
             AktualizujEtickaVarovani();
 
@@ -466,6 +534,41 @@ public class HlavniOkno : Form
 
             _tabulkaLekaru.Rows.Add(l.Jmeno, kval, $"{l.Uvazek:0.0}", smena, zakText, limText, pref);
         }
+
+        // Obnovíme i seznamy kvalifikací, výjimek dnů a vztahů v záložce Nastavení oddělení
+        NaplnSeznamyOddeleni(k);
+    }
+
+    private void NaplnOvladaciPrvkyZKonfigurace(Konfigurace nova)
+    {
+        _nacitamKonfiguraci = true;
+        _numVlakna.Value = Math.Clamp(nova.PocetVlaken, (int)_numVlakna.Minimum, (int)_numVlakna.Maximum);
+        VyberRezimVCombo(nova.Rezim);
+        _numLimit.Value = Math.Clamp(nova.LimitReseni, (int)_numLimit.Minimum, (int)_numLimit.Maximum);
+        _numTimeout.Value = Math.Clamp(nova.TimeoutSekundy, (int)_numTimeout.Minimum, (int)_numTimeout.Maximum);
+
+        _chkZakazDenniPoNocni.Checked = nova.Pravidla.ZakazDenniPoNocni;
+        _chkZakazDveNocni.Checked = nova.Pravidla.ZakazDveNocniPoSobe;
+        _numMaxSmenZaDen.Value = Math.Clamp(nova.Pravidla.MaxSmenZaDen, (int)_numMaxSmenZaDen.Minimum, (int)_numMaxSmenZaDen.Maximum);
+        _chkMaxDnuZaSebou.Checked = nova.Pravidla.MaxDnuZaSebou.HasValue;
+        if (nova.Pravidla.MaxDnuZaSebou.HasValue)
+            _numMaxDnuZaSebou.Value = Math.Clamp(nova.Pravidla.MaxDnuZaSebou.Value, (int)_numMaxDnuZaSebou.Minimum, (int)_numMaxDnuZaSebou.Maximum);
+        _numFondHodin.Value = Math.Clamp(nova.FondHodinZaTyden, (int)_numFondHodin.Minimum, (int)_numFondHodin.Maximum);
+
+        _txtNazevScenare.Text = nova.NazevScenare;
+        _numPocetDnu.Value = Math.Clamp(nova.PocetDnu, (int)_numPocetDnu.Minimum, (int)_numPocetDnu.Maximum);
+        _cmbPocatecniDen.SelectedIndex = Math.Clamp(nova.PocatecniDenVTydnu, 0, 6);
+        _numMaxUlozenych.Value = Math.Clamp(nova.MaxUlozenychReseni, (int)_numMaxUlozenych.Minimum, (int)_numMaxUlozenych.Maximum);
+
+        _numLekaruDenni.Value = Math.Clamp(nova.Pozadavky.PocetLekaruDenni, (int)_numLekaruDenni.Minimum, (int)_numLekaruDenni.Maximum);
+        _numLekaruNocni.Value = Math.Clamp(nova.Pozadavky.PocetLekaruNocni, (int)_numLekaruNocni.Minimum, (int)_numLekaruNocni.Maximum);
+        _chkVikendDenni.Checked = nova.Pozadavky.PocetLekaruDenniVikend.HasValue;
+        if (nova.Pozadavky.PocetLekaruDenniVikend.HasValue)
+            _numVikendDenni.Value = Math.Clamp(nova.Pozadavky.PocetLekaruDenniVikend.Value, (int)_numVikendDenni.Minimum, (int)_numVikendDenni.Maximum);
+        _chkVikendNocni.Checked = nova.Pozadavky.PocetLekaruNocniVikend.HasValue;
+        if (nova.Pozadavky.PocetLekaruNocniVikend.HasValue)
+            _numVikendNocni.Value = Math.Clamp(nova.Pozadavky.PocetLekaruNocniVikend.Value, (int)_numVikendNocni.Minimum, (int)_numVikendNocni.Maximum);
+        _nacitamKonfiguraci = false;
     }
 
     private void PromitniNastaveniDoKonfigurace()
@@ -481,12 +584,23 @@ public class HlavniOkno : Form
         _konfig.Pravidla.MaxSmenZaDen = (int)_numMaxSmenZaDen.Value;
         _konfig.Pravidla.MaxDnuZaSebou = _chkMaxDnuZaSebou.Checked ? (int)_numMaxDnuZaSebou.Value : null;
         _konfig.FondHodinZaTyden = (int)_numFondHodin.Value;
+
+        _konfig.NazevScenare = string.IsNullOrWhiteSpace(_txtNazevScenare.Text) ? "Bez názvu" : _txtNazevScenare.Text.Trim();
+        _konfig.PocetDnu = (int)_numPocetDnu.Value;
+        _konfig.PocatecniDenVTydnu = Math.Clamp(_cmbPocatecniDen.SelectedIndex, 0, 6);
+        _konfig.MaxUlozenychReseni = (int)_numMaxUlozenych.Value;
+
+        _konfig.Pozadavky.PocetLekaruDenni = (int)_numLekaruDenni.Value;
+        _konfig.Pozadavky.PocetLekaruNocni = (int)_numLekaruNocni.Value;
+        _konfig.Pozadavky.PocetLekaruDenniVikend = _chkVikendDenni.Checked ? (int)_numVikendDenni.Value : null;
+        _konfig.Pozadavky.PocetLekaruNocniVikend = _chkVikendNocni.Checked ? (int)_numVikendNocni.Value : null;
     }
 
     private void ZmenaPravidlaVOkne()
     {
         if (_nacitamKonfiguraci || _konfig == null) return;
         PromitniNastaveniDoKonfigurace();
+        NaplnPrehledLekaru(_konfig);
         AktualizujEtickaVarovani();
         AktualizujOvladaciPrvky();
     }
@@ -681,7 +795,7 @@ public class HlavniOkno : Form
         string cestaCsv = VykazHodin.UlozVykazCsv(_konfig, pravidla, reseni);
         _logger.Zapis("VYKAZ", $"Vygenerován mzdový výkaz pro rozpis #{reseni.CisloReseni}: {cestaCsv}");
 
-        _zalozky.SelectedIndex = 3; // Přepne rovnou na záložku Výkaz hodin pro účtárnu
+        _zalozky.SelectedTab = _tabVykaz; // Přepne rovnou na záložku Výkaz hodin pro účtárnu
         var volba = MessageBox.Show(
             this,
             $"Výkaz pro mzdovou účtárnu byl uložen do souboru:\n{cestaCsv}\n\nChcete soubor rovnou otevřít (např. v Excelu)?",
@@ -693,22 +807,90 @@ public class HlavniOkno : Form
             OtevriSouborVExternimProgramu(cestaCsv);
     }
 
+    private void VytvorNovyScenar()
+    {
+        if (_resic.Bezi) return;
+        _konfig = new Konfigurace
+        {
+            NazevScenare = "Nový scénář",
+            PocetDnu = 7,
+            PocatecniDenVTydnu = 0,
+            PocetVlaken = Math.Max(1, Environment.ProcessorCount),
+            Rezim = RezimVyhledavani.LIMIT,
+            LimitReseni = 10,
+            TimeoutSekundy = 30
+        };
+        _cestaKSouboru = null;
+        _posledniZmenaSouboru = DateTime.MinValue;
+        _naposledyZobrazenoReseni = -1;
+
+        NaplnOvladaciPrvkyZKonfigurace(_konfig);
+        NaplnPrehledLekaru(_konfig);
+        AktualizujEtickaVarovani();
+
+        _tabulkaRozpisu.Rows.Clear();
+        _tabulkaVykazu.Rows.Clear();
+        _lblRozpisInfo.ForeColor = Color.Black;
+        _lblRozpisInfo.Text = "Nový scénář – přidej lékaře v záložce 'Lékaři' a nastav směny v 'Nastavení oddělení'.";
+        _zalozky.SelectedTab = _tabOddeleni;
+        ObnovObrazovku();
+    }
+
     private void UlozAktualniJson()
     {
-        if (_konfig == null || string.IsNullOrEmpty(_cestaKSouboru)) return;
+        if (_konfig == null) return;
+        if (string.IsNullOrEmpty(_cestaKSouboru))
+        {
+            UlozAktualniJsonJako();
+            return;
+        }
+        UlozKonfiguraciDoSouboru(_cestaKSouboru);
+    }
+
+    private void UlozAktualniJsonJako()
+    {
+        if (_konfig == null) return;
+        PromitniNastaveniDoKonfigurace();
+
+        string bezpecnyNazev = string.Concat(_konfig.NazevScenare.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+        if (string.IsNullOrWhiteSpace(bezpecnyNazev)) bezpecnyNazev = "novy_scenar";
+
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Uložit konfiguraci scénáře",
+            Filter = "Konfigurace (*.json)|*.json",
+            FileName = bezpecnyNazev + ".json",
+            InitialDirectory = NajdiSlozkuConfig() ?? Directory.GetCurrentDirectory()
+        };
+
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            if (UlozKonfiguraciDoSouboru(dialog.FileName))
+            {
+                _cestaKSouboru = Path.GetFullPath(dialog.FileName);
+                NaplnSeznamScenaru();
+            }
+        }
+    }
+
+    private bool UlozKonfiguraciDoSouboru(string cesta)
+    {
+        if (_konfig == null) return false;
         PromitniNastaveniDoKonfigurace();
 
         try
         {
             string json = JsonSerializer.Serialize(_konfig, JsonVolby);
-            File.WriteAllText(_cestaKSouboru, json, Encoding.UTF8);
-            _posledniZmenaSouboru = File.GetLastWriteTimeUtc(_cestaKSouboru);
-            _logger.Zapis("SYSTEM", $"Nastavení uloženo do souboru {_cestaKSouboru}");
-            MessageBox.Show(this, $"Aktuální nastavení bylo uloženo do:\n{_cestaKSouboru}", "Uloženo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            File.WriteAllText(cesta, json, Encoding.UTF8);
+            _posledniZmenaSouboru = File.GetLastWriteTimeUtc(cesta);
+            _logger.Zapis("SYSTEM", $"Nastavení uloženo do souboru {cesta}");
+            MessageBox.Show(this, $"Nastavení bylo uloženo do:\n{cesta}", "Uloženo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return true;
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Nepodařilo se uložit soubor JSON:\n{ex.Message}", "Chyba ukládání", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, $"Nepodařilo se uložit soubor:\n{ex.Message}", "Chyba ukládání", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
         }
     }
 
@@ -717,24 +899,54 @@ public class HlavniOkno : Form
         bool bezi = _resic.Bezi;
         bool pauza = _resic.Pozastaveno;
         bool maKonfig = _konfig != null;
+        bool lzeEditovat = maKonfig && !bezi;
         var rezim = ZiskejVybranyRezim();
 
         // Nastavení lze měnit jen když výpočet neběží
         _cmbScenare.Enabled = !bezi;
+        _btnNovyScenar.Enabled = !bezi;
         _btnNacist.Enabled = !bezi;
+        _btnUlozit.Enabled = lzeEditovat;
+        _btnUlozitJako.Enabled = lzeEditovat;
         _numVlakna.Enabled = !bezi;
         _cmbRezim.Enabled = !bezi;
         _numLimit.Enabled = !bezi && rezim == RezimVyhledavani.LIMIT;
         _numTimeout.Enabled = !bezi && rezim == RezimVyhledavani.TIMEOUT;
-        _btnUpravitJson.Enabled = !string.IsNullOrEmpty(_cestaKSouboru);
-        _btnUlozitJson.Enabled = maKonfig && !bezi && !string.IsNullOrEmpty(_cestaKSouboru);
 
-        _chkZakazDenniPoNocni.Enabled = maKonfig && !bezi;
-        _chkZakazDveNocni.Enabled = maKonfig && !bezi;
-        _numMaxSmenZaDen.Enabled = maKonfig && !bezi;
-        _chkMaxDnuZaSebou.Enabled = maKonfig && !bezi;
-        _numMaxDnuZaSebou.Enabled = maKonfig && !bezi && _chkMaxDnuZaSebou.Checked;
-        _numFondHodin.Enabled = maKonfig && !bezi;
+        _chkZakazDenniPoNocni.Enabled = lzeEditovat;
+        _chkZakazDveNocni.Enabled = lzeEditovat;
+        _numMaxSmenZaDen.Enabled = lzeEditovat;
+        _chkMaxDnuZaSebou.Enabled = lzeEditovat;
+        _numMaxDnuZaSebou.Enabled = lzeEditovat && _chkMaxDnuZaSebou.Checked;
+        _numFondHodin.Enabled = lzeEditovat;
+
+        // Tlačítka správy lékařů
+        _btnPridatLekare.Enabled = lzeEditovat;
+        _btnUpravitLekare.Enabled = lzeEditovat && _konfig!.Lekari.Count > 0;
+        _btnSmazatLekare.Enabled = lzeEditovat && _konfig!.Lekari.Count > 0;
+
+        // Prvky záložky Nastavení oddělení
+        _txtNazevScenare.Enabled = lzeEditovat;
+        _numPocetDnu.Enabled = lzeEditovat;
+        _cmbPocatecniDen.Enabled = lzeEditovat;
+        _numMaxUlozenych.Enabled = lzeEditovat;
+        _numLekaruDenni.Enabled = lzeEditovat;
+        _numLekaruNocni.Enabled = lzeEditovat;
+        _chkVikendDenni.Enabled = lzeEditovat;
+        _numVikendDenni.Enabled = lzeEditovat && _chkVikendDenni.Checked;
+        _chkVikendNocni.Enabled = lzeEditovat;
+        _numVikendNocni.Enabled = lzeEditovat && _chkVikendNocni.Checked;
+
+        _btnPridatKvalifikaci.Enabled = lzeEditovat;
+        _btnSmazatKvalifikaci.Enabled = lzeEditovat && _konfig!.Pozadavky.PozadovaneKvalifikace.Count > 0;
+        _btnPridatPozadavekDne.Enabled = lzeEditovat;
+        _btnSmazatPozadavekDne.Enabled = lzeEditovat && _konfig!.Pozadavky.PozadavkyDnu.Count > 0;
+
+        bool dostLekaruNaVztah = lzeEditovat && _konfig!.Lekari.Count >= 2;
+        _btnZakazSpolecne.Enabled = dostLekaruNaVztah;
+        _btnJenVikend.Enabled = dostLekaruNaVztah;
+        _btnVyzadujeKolegu.Enabled = dostLekaruNaVztah;
+        _btnSmazatVztah.Enabled = lzeEditovat && _odkazyVztahu.Count > 0;
 
         // Stav tlačítek podle aktuální fáze výpočtu
         _btnStart.Enabled = maKonfig && !bezi;
@@ -760,17 +972,319 @@ public class HlavniOkno : Form
         }
     }
 
-    private void OtevriAktualniJson()
+    private TabPage SestavZalozkuOddeleni()
     {
-        if (string.IsNullOrEmpty(_cestaKSouboru) || !File.Exists(_cestaKSouboru)) return;
-        try
+        var tab = new TabPage("Nastavení oddělení") { AutoScroll = true, Padding = new Padding(8) };
+
+        _cmbPocatecniDen.Items.AddRange(new object[]
         {
-            Process.Start(new ProcessStartInfo("notepad.exe", $"\"{_cestaKSouboru}\"") { UseShellExecute = true });
-        }
-        catch (Exception ex)
+            "Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota", "Neděle"
+        });
+        _cmbPocatecniDen.SelectedIndex = 0;
+
+        var hlavni = new FlowLayoutPanel
         {
-            MessageBox.Show(this, $"Nepodařilo se otevřít soubor:\n{ex.Message}", "Chyba", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoSize = true,
+            Dock = DockStyle.Top,
+            Padding = new Padding(4)
+        };
+
+        // 1) Základní údaje a počty lékařů na směnách
+        var grpZaklad = new GroupBox { Text = "Období a počty lékařů na směnách", AutoSize = true, Padding = new Padding(10), Margin = new Padding(0, 0, 0, 8) };
+        var pnlZaklad = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
+
+        var radek1 = new FlowLayoutPanel { AutoSize = true, WrapContents = true };
+        radek1.Controls.Add(VytvorPopisek("Název scénáře:"));
+        radek1.Controls.Add(_txtNazevScenare);
+        radek1.Controls.Add(VytvorPopisek("  Počet dnů:"));
+        radek1.Controls.Add(_numPocetDnu);
+        radek1.Controls.Add(VytvorPopisek("  Začíná dnem:"));
+        radek1.Controls.Add(_cmbPocatecniDen);
+        radek1.Controls.Add(VytvorPopisek("  Max. uložených rozpisů:"));
+        radek1.Controls.Add(_numMaxUlozenych);
+
+        var radek2 = new FlowLayoutPanel { AutoSize = true, WrapContents = true };
+        radek2.Controls.Add(VytvorPopisek("Lékařů na denní směnu:"));
+        radek2.Controls.Add(_numLekaruDenni);
+        radek2.Controls.Add(VytvorPopisek("  Lékařů na noční směnu:"));
+        radek2.Controls.Add(_numLekaruNocni);
+        radek2.Controls.Add(_chkVikendDenni);
+        radek2.Controls.Add(_numVikendDenni);
+        radek2.Controls.Add(_chkVikendNocni);
+        radek2.Controls.Add(_numVikendNocni);
+
+        pnlZaklad.Controls.Add(radek1);
+        pnlZaklad.Controls.Add(radek2);
+        grpZaklad.Controls.Add(pnlZaklad);
+
+        // 2) Kvalifikace a výjimky dnů vedle sebe
+        var radekSeznamy = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 0, 0, 8) };
+
+        var grpKval = new GroupBox { Text = "Požadované kvalifikace na směnách", AutoSize = true, Padding = new Padding(8), Margin = new Padding(0, 0, 12, 0) };
+        var pnlKval = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
+        var tlacitkaKval = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        tlacitkaKval.Controls.Add(_btnPridatKvalifikaci);
+        tlacitkaKval.Controls.Add(_btnSmazatKvalifikaci);
+        pnlKval.Controls.Add(tlacitkaKval);
+        pnlKval.Controls.Add(_lstKvalifikace);
+        grpKval.Controls.Add(pnlKval);
+
+        var grpDny = new GroupBox { Text = "Výjimky počtu lékařů pro konkrétní dny", AutoSize = true, Padding = new Padding(8) };
+        var pnlDny = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
+        var tlacitkaDny = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        tlacitkaDny.Controls.Add(_btnPridatPozadavekDne);
+        tlacitkaDny.Controls.Add(_btnSmazatPozadavekDne);
+        pnlDny.Controls.Add(tlacitkaDny);
+        pnlDny.Controls.Add(_lstPozadavkyDnu);
+        grpDny.Controls.Add(pnlDny);
+
+        radekSeznamy.Controls.Add(grpKval);
+        radekSeznamy.Controls.Add(grpDny);
+
+        // 3) Vztahy mezi lékaři
+        var grpVztahy = new GroupBox { Text = "Vztahy mezi lékaři (společné služby)", AutoSize = true, Padding = new Padding(8) };
+        var pnlVztahy = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
+        var tlacitkaVztahy = new FlowLayoutPanel { AutoSize = true, WrapContents = true };
+        tlacitkaVztahy.Controls.Add(_btnZakazSpolecne);
+        tlacitkaVztahy.Controls.Add(_btnJenVikend);
+        tlacitkaVztahy.Controls.Add(_btnVyzadujeKolegu);
+        tlacitkaVztahy.Controls.Add(_btnSmazatVztah);
+        pnlVztahy.Controls.Add(tlacitkaVztahy);
+        pnlVztahy.Controls.Add(_lstVztahy);
+        grpVztahy.Controls.Add(pnlVztahy);
+
+        hlavni.Controls.Add(grpZaklad);
+        hlavni.Controls.Add(radekSeznamy);
+        hlavni.Controls.Add(grpVztahy);
+        tab.Controls.Add(hlavni);
+        return tab;
+    }
+
+    private void NaplnSeznamyOddeleni(Konfigurace k)
+    {
+        _lstKvalifikace.Items.Clear();
+        foreach (var p in k.Pozadavky.PozadovaneKvalifikace)
+            _lstKvalifikace.Items.Add($"{p.Kvalifikace}: min. {p.MinPocet} ({PrelozSmenu(p.Smena)})");
+
+        _lstPozadavkyDnu.Items.Clear();
+        foreach (var p in k.Pozadavky.PozadavkyDnu)
+        {
+            var casti = new List<string>();
+            if (p.PocetLekaruDenni.HasValue) casti.Add($"denní {p.PocetLekaruDenni}");
+            if (p.PocetLekaruNocni.HasValue) casti.Add($"noční {p.PocetLekaruNocni}");
+            _lstPozadavkyDnu.Items.Add($"Den {p.Den}: {string.Join(", ", casti)}");
         }
+
+        _lstVztahy.Items.Clear();
+        _odkazyVztahu.Clear();
+        for (int i = 0; i < k.Vztahy.ZakazSpolecne.Count; i++)
+        {
+            _odkazyVztahu.Add(new OdkazVztahu(TypVztahu.ZakazSpolecne, i));
+            _lstVztahy.Items.Add($"Nesmí sloužit spolu: {string.Join(" + ", k.Vztahy.ZakazSpolecne[i])}");
+        }
+        for (int i = 0; i < k.Vztahy.PouzeSpolecneOVikendu.Count; i++)
+        {
+            _odkazyVztahu.Add(new OdkazVztahu(TypVztahu.PouzeVikend, i));
+            _lstVztahy.Items.Add($"Spolu jen o víkendu: {string.Join(" + ", k.Vztahy.PouzeSpolecneOVikendu[i])}");
+        }
+        for (int i = 0; i < k.Vztahy.VyzadujeKolegu.Count; i++)
+        {
+            var p = k.Vztahy.VyzadujeKolegu[i];
+            _odkazyVztahu.Add(new OdkazVztahu(TypVztahu.VyzadujeKolegu, i));
+            _lstVztahy.Items.Add($"{p.Lekar} smí sloužit jen s: {string.Join(" / ", p.JednohoZ)}");
+        }
+    }
+
+    private void PridatLekare()
+    {
+        if (_konfig == null || _resic.Bezi) return;
+        using var dialog = new DialogLekar(null, _konfig.PocetDnu);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        if (_konfig.Lekari.Any(l => l.Jmeno.Equals(dialog.Vysledek.Jmeno, StringComparison.OrdinalIgnoreCase)))
+        {
+            MessageBox.Show(this, $"Lékař se jménem '{dialog.Vysledek.Jmeno}' už v seznamu existuje.", "Duplicitní jméno", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        _konfig.Lekari.Add(dialog.Vysledek);
+        ZmenaPravidlaVOkne();
+    }
+
+    private void UpravitVybranehoLekare()
+    {
+        if (_konfig == null || _resic.Bezi) return;
+        if (_tabulkaLekaru.SelectedRows.Count == 0)
+        {
+            MessageBox.Show(this, "Nejprve klikni na řádek lékaře, kterého chceš upravit.", "Není vybrán lékař", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        int idx = _tabulkaLekaru.SelectedRows[0].Index;
+        if (idx < 0 || idx >= _konfig.Lekari.Count) return;
+
+        string stareJmeno = _konfig.Lekari[idx].Jmeno;
+        using var dialog = new DialogLekar(_konfig.Lekari[idx], _konfig.PocetDnu);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        bool duplicitni = _konfig.Lekari
+            .Where((_, i) => i != idx)
+            .Any(l => l.Jmeno.Equals(dialog.Vysledek.Jmeno, StringComparison.OrdinalIgnoreCase));
+        if (duplicitni)
+        {
+            MessageBox.Show(this, $"Lékař se jménem '{dialog.Vysledek.Jmeno}' už v seznamu existuje.", "Duplicitní jméno", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        _konfig.Lekari[idx] = dialog.Vysledek;
+        if (!stareJmeno.Equals(dialog.Vysledek.Jmeno, StringComparison.OrdinalIgnoreCase))
+            PrejmenujLekareVeVztazich(_konfig.Vztahy, stareJmeno, dialog.Vysledek.Jmeno);
+
+        ZmenaPravidlaVOkne();
+    }
+
+    private void SmazatVybranehoLekare()
+    {
+        if (_konfig == null || _resic.Bezi) return;
+        if (_tabulkaLekaru.SelectedRows.Count == 0)
+        {
+            MessageBox.Show(this, "Nejprve klikni na řádek lékaře, kterého chceš smazat.", "Není vybrán lékař", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        int idx = _tabulkaLekaru.SelectedRows[0].Index;
+        if (idx < 0 || idx >= _konfig.Lekari.Count) return;
+
+        string jmeno = _konfig.Lekari[idx].Jmeno;
+        var potvrzeni = MessageBox.Show(this, $"Opravdu chceš odstranit lékaře '{jmeno}'?", "Smazat lékaře", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (potvrzeni != DialogResult.Yes) return;
+
+        _konfig.Lekari.RemoveAt(idx);
+        OdstranLekareZeVztahu(_konfig.Vztahy, jmeno);
+        ZmenaPravidlaVOkne();
+    }
+
+    private void PridatKvalifikaci()
+    {
+        if (_konfig == null || _resic.Bezi) return;
+        var zname = _konfig.Lekari.SelectMany(l => l.Kvalifikace);
+        using var dialog = new DialogKvalifikace(zname);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        _konfig.Pozadavky.PozadovaneKvalifikace.Add(dialog.Vysledek);
+        ZmenaPravidlaVOkne();
+    }
+
+    private void SmazatKvalifikaci()
+    {
+        if (_konfig == null || _resic.Bezi) return;
+        int idx = _lstKvalifikace.SelectedIndex;
+        if (idx < 0 || idx >= _konfig.Pozadavky.PozadovaneKvalifikace.Count) return;
+
+        _konfig.Pozadavky.PozadovaneKvalifikace.RemoveAt(idx);
+        ZmenaPravidlaVOkne();
+    }
+
+    private void PridatPozadavekDne()
+    {
+        if (_konfig == null || _resic.Bezi) return;
+        using var dialog = new DialogPozadavekDne(_konfig.PocetDnu, _konfig.Pozadavky.PocetLekaruDenni, _konfig.Pozadavky.PocetLekaruNocni);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        _konfig.Pozadavky.PozadavkyDnu.RemoveAll(p => p.Den == dialog.Vysledek.Den);
+        _konfig.Pozadavky.PozadavkyDnu.Add(dialog.Vysledek);
+        _konfig.Pozadavky.PozadavkyDnu.Sort((a, b) => a.Den.CompareTo(b.Den));
+        ZmenaPravidlaVOkne();
+    }
+
+    private void SmazatPozadavekDne()
+    {
+        if (_konfig == null || _resic.Bezi) return;
+        int idx = _lstPozadavkyDnu.SelectedIndex;
+        if (idx < 0 || idx >= _konfig.Pozadavky.PozadavkyDnu.Count) return;
+
+        _konfig.Pozadavky.PozadavkyDnu.RemoveAt(idx);
+        ZmenaPravidlaVOkne();
+    }
+
+    private void PridatVztahDvojice(bool jenVikend)
+    {
+        if (_konfig == null || _resic.Bezi || _konfig.Lekari.Count < 2) return;
+        var jmena = _konfig.Lekari.Select(l => l.Jmeno).ToList();
+        string titulek = jenVikend ? "Spolu jen o víkendu" : "Nesmí sloužit společně";
+        using var dialog = new DialogDvojiceLekaru(titulek, jmena);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        var dvojice = new List<string> { dialog.Lekar1, dialog.Lekar2 };
+        if (jenVikend)
+            _konfig.Vztahy.PouzeSpolecneOVikendu.Add(dvojice);
+        else
+            _konfig.Vztahy.ZakazSpolecne.Add(dvojice);
+
+        ZmenaPravidlaVOkne();
+    }
+
+    private void PridatVztahKolegy()
+    {
+        if (_konfig == null || _resic.Bezi || _konfig.Lekari.Count < 2) return;
+        var jmena = _konfig.Lekari.Select(l => l.Jmeno).ToList();
+        using var dialog = new DialogVyzadujeKolegu(jmena);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        _konfig.Vztahy.VyzadujeKolegu.Add(dialog.Vysledek);
+        ZmenaPravidlaVOkne();
+    }
+
+    private void SmazatVybranyVztah()
+    {
+        if (_konfig == null || _resic.Bezi) return;
+        int idx = _lstVztahy.SelectedIndex;
+        if (idx < 0 || idx >= _odkazyVztahu.Count) return;
+
+        var odkaz = _odkazyVztahu[idx];
+        switch (odkaz.Typ)
+        {
+            case TypVztahu.ZakazSpolecne:
+                _konfig.Vztahy.ZakazSpolecne.RemoveAt(odkaz.Index);
+                break;
+            case TypVztahu.PouzeVikend:
+                _konfig.Vztahy.PouzeSpolecneOVikendu.RemoveAt(odkaz.Index);
+                break;
+            case TypVztahu.VyzadujeKolegu:
+                _konfig.Vztahy.VyzadujeKolegu.RemoveAt(odkaz.Index);
+                break;
+        }
+        ZmenaPravidlaVOkne();
+    }
+
+    private static void PrejmenujLekareVeVztazich(VztahyLekaru vztahy, string stareJmeno, string noveJmeno)
+    {
+        foreach (var d in vztahy.ZakazSpolecne)
+            for (int i = 0; i < d.Count; i++)
+                if (d[i].Equals(stareJmeno, StringComparison.OrdinalIgnoreCase)) d[i] = noveJmeno;
+
+        foreach (var d in vztahy.PouzeSpolecneOVikendu)
+            for (int i = 0; i < d.Count; i++)
+                if (d[i].Equals(stareJmeno, StringComparison.OrdinalIgnoreCase)) d[i] = noveJmeno;
+
+        foreach (var p in vztahy.VyzadujeKolegu)
+        {
+            if (p.Lekar.Equals(stareJmeno, StringComparison.OrdinalIgnoreCase)) p.Lekar = noveJmeno;
+            for (int i = 0; i < p.JednohoZ.Count; i++)
+                if (p.JednohoZ[i].Equals(stareJmeno, StringComparison.OrdinalIgnoreCase)) p.JednohoZ[i] = noveJmeno;
+        }
+    }
+
+    private static void OdstranLekareZeVztahu(VztahyLekaru vztahy, string jmeno)
+    {
+        vztahy.ZakazSpolecne.RemoveAll(d => d.Any(x => x.Equals(jmeno, StringComparison.OrdinalIgnoreCase)));
+        vztahy.PouzeSpolecneOVikendu.RemoveAll(d => d.Any(x => x.Equals(jmeno, StringComparison.OrdinalIgnoreCase)));
+        vztahy.VyzadujeKolegu.RemoveAll(p => p.Lekar.Equals(jmeno, StringComparison.OrdinalIgnoreCase));
+        foreach (var p in vztahy.VyzadujeKolegu)
+            p.JednohoZ.RemoveAll(x => x.Equals(jmeno, StringComparison.OrdinalIgnoreCase));
+        vztahy.VyzadujeKolegu.RemoveAll(p => p.JednohoZ.Count == 0);
     }
 
     private void OtevriSlozkuVystupu()
@@ -847,5 +1361,14 @@ public class HlavniOkno : Form
         public string Popis { get; }
         public PolozkaRezimu(RezimVyhledavani hodnota, string popis) { Hodnota = hodnota; Popis = popis; }
         public override string ToString() => Popis;
+    }
+
+    private enum TypVztahu { ZakazSpolecne, PouzeVikend, VyzadujeKolegu }
+
+    private sealed class OdkazVztahu
+    {
+        public TypVztahu Typ { get; }
+        public int Index { get; }
+        public OdkazVztahu(TypVztahu typ, int index) { Typ = typ; Index = index; }
     }
 }
